@@ -146,6 +146,22 @@ def test_score_excludes_unlabelled_jobs_and_reads_missed_skills_from_the_error_l
     assert result["gaps_for_excluded_jobs"] == []
 
 
+def test_job_without_extracted_skills_counts_as_labelled_when_its_errors_are_logged(tmp_path):
+    labels, gaps = tmp_path / "labels.csv", tmp_path / "gaps.csv"
+    _write(labels, [{"row_type": "job", "job_no": "1"}, {"row_type": "skill", "job_no": "1", "label": "correct",
+                     "skill_type": "skill", "status": "automatic", "requirement": "required"},
+                    {"row_type": "job", "job_no": "2"}, {"row_type": "job", "job_no": "3"}])
+    with gaps.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(GAP_COLUMNS)
+        writer.writerow(["J02", "missed", "Python", "technical_skill", "not_in_vocabulary", "required", "x"])
+        writer.writerow(["J02", "missed", "Excel", "tool", "list_not_split", "required", "x"])
+    result = score(labels, gaps)
+    assert result["excluded_jobs"] == [3] and result["gaps_for_excluded_jobs"] == []
+    assert result["missed_required"] == {"jobs_labelled": 2, "jobs_unlabelled": 1, "total": 2,
+                                         "jobs_with_any": 1, "mean_per_job": 1.0}
+
+
 def test_score_rejects_invalid_error_log_rows(tmp_path):
     labels, gaps = tmp_path / "labels.csv", tmp_path / "gaps.csv"
     _write(labels, [{"row_type": "job", "job_no": "1"}])

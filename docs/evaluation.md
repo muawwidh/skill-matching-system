@@ -165,7 +165,8 @@ byte-for-byte with the stored outputs. All were identical:
   error log; jobs with no labelled row and no missed entry are excluded and
   listed, so a partly labelled sample can be scored).
   A second sample (seed 20261124, same population of 977 live jobs) is drawn
-  from the final v4.1 extraction output (D061) and not yet labelled.
+  from the final v4.1 extraction output (D061); its results are in
+  "Final version v4.1: second sample" below.
 - **Labels.** One rater marked each extracted skill correct or incorrect and
   logged every error in a separate file with its type (missed, false
   positive, wrong mapping), category, requirement and cause. The error log is
@@ -294,7 +295,104 @@ sample, and is indicative only.
 - **Outcome.** v4.1 keeps v4's language and certification rules and guards
   but gives up most of v4's recall gain: it recovers mainly tool names
   written in lists. Precision was preferred over recall (D061). The recall of
-  the final version is measured on the second sample once it is labelled.
+  the final version is measured on the second sample (next section).
+
+### Final version v4.1: second sample
+
+- **Sample.** 20 jobs drawn at random (seed 20261124) from the same 977 live
+  jobs, with all 116 skills the final v4.1 extraction found in them. The two
+  samples are independent random draws, so they contain different jobs: the
+  comparison below is between two versions on two different sets of jobs, not
+  a paired comparison on the same jobs.
+- **Labels.** Same rater, same instructions and same error-log format as the
+  baseline; all 20 jobs labelled. The files are private and identified by
+  SHA-256 `4f013a1a…` (labels) and `0bb72cea…` (error log). Ten error-log rows
+  used categories outside the allowed list and were mapped before scoring,
+  without changing the rater's file: domain knowledge (6) → business skill,
+  "skill" (2, both preferred) → technical skill, experience indicator (2) →
+  experience. Only the 4 required domain-knowledge rows affect the results;
+  without them the missed total is 111 instead of 115 and the approximate
+  recall 0.48 instead of 0.47.
+- **Scoring fix.** One job has no extracted skills, so only its error-log
+  rows show that it was labelled. The scorer used to exclude such a job; it
+  now counts every job with a logged row (the baseline numbers are
+  unchanged).
+
+| Precision of extracted skills | v3 baseline (sample 1) | v4.1 final (sample 2) |
+| --- | --- | --- |
+| All skills | 111 / 145 = 0.766 (95 % CI 0.69–0.83) | 101 / 116 = 0.871 (95 % CI 0.80–0.92) |
+| Requirement: required | 62 / 73 = 0.849 (0.75–0.91) | 55 / 58 = 0.948 (0.86–0.98) |
+| Requirement: preferred | 4 / 4 | 5 / 5 |
+| Requirement: unknown | 45 / 68 = 0.662 (0.54–0.76) | 41 / 53 = 0.774 (0.64–0.87) |
+| Type: domain knowledge | 49 / 70 = 0.700 (0.58–0.79) | 47 / 59 = 0.797 (0.68–0.88) |
+| Type: skill | 30 / 35 | 16 / 16 |
+| Type: tool | 14 / 15 | 8 / 8 |
+| Type: language | — (no rules in v3) | 13 / 13 |
+| Type: certification | 0 / 3 | 5 / 5 |
+| Type: experience | 12 / 13 | 6 / 6 |
+| Type: qualification | 6 / 9 | 6 / 6 |
+| Type: occupation | — | 0 / 3 |
+
+Intervals are 95 % Wilson intervals. The overall difference (0.871 against
+0.766) is borderline significant (two-proportion z = 2.16, p ≈ 0.03), but the
+intervals overlap and the jobs differ.
+
+| Missed required skills and tools | v3 baseline | v4.1 final |
+| --- | --- | --- |
+| Total (20 of 20 jobs) | 163 | 115 |
+| Jobs with at least one | 20 of 20 | 19 of 20 |
+| Per job, mean | 8.15 | 5.75 |
+| Extracted skills per job | 7.25 | 5.80 |
+| **Approximate recall** | **111 / (111 + 163) = 0.41** | **101 / (101 + 115) = 0.47** |
+
+The approximate recall has the same caveat as for the baseline (numerator
+counts every correct item, denominator adds only missed required skills and
+tools). Not counted in the v4.1 total: 17 missed languages, certifications,
+experience or qualification items, and 97 missed skills or tools listed as
+preferred or as responsibilities.
+
+| Cause | v3: missed | v3: false positive | v3: wrong mapping | v4.1: missed | v4.1: false positive | v4.1: wrong mapping |
+| --- | --- | --- | --- | --- | --- | --- |
+| Skill list not split into items | 141 | | | 140 | | |
+| Term not in the vocabulary | 84 | | | 86 | | |
+| Generic term | | 17 | | | 9 | |
+| No rules for languages | 15 | | | 1 | | |
+| Text about the company, not the role | | 12 | | | 5 | |
+| Certification asked for without a name | 10 | | | 2 | | |
+| Recruiting boilerplate | | 5 | | | 0 | |
+| Pattern did not match (experience) | 5 | | | 0 | | |
+| Acronym linked to the wrong concept | | | 5 | | | 0 |
+| Only part of the phrase extracted | | 2 | | | 0 | |
+| **Total** | **255** | **36** | **5** | **229** | **14** | **0** |
+
+| Missed items by category (v4.1, after mapping) | Count | Of which required |
+| --- | --- | --- |
+| Business skills | 76 | 36 |
+| Technical skills | 86 | 52 |
+| Tools | 50 | 27 |
+| **Skills and tools together** | **212** | **115** |
+| Qualifications | 9 | 9 |
+| Certifications | 5 | 1 |
+| Experience | 2 | 2 |
+| Languages | 1 | 0 |
+
+The missed terms are again spread out: 217 different terms, 209 of them seen
+only once; the most frequent are "mentoring" (4 jobs), "Microsoft Excel" and
+"CRM systems" (3 jobs each).
+
+**Reading.** The rules v4.1 added did what they targeted: false positives
+fell from 36 to 14, wrong acronym links from 5 to 0, and missed languages,
+named certifications and experience patterns almost disappeared. The two
+largest causes of misses are unchanged: skills inside lists that are not in
+the vocabulary (140) and terms not in the vocabulary at all (86). This
+matches the design choice to keep only list items that are in the vocabulary
+(D061): v4.1 gained precision and kept recall low. Fewer misses per job (5.75
+against 8.15) partly reflect the different jobs in the sample, so the recall
+change should not be read as an improvement of the extractor alone.
+
+Limitations: one rater, who also developed the rules and knew which version
+was being labelled; 20 different jobs per sample; English only. In the v4.1
+labels, 15 skills were marked incorrect but 14 false positives were logged.
 
 ## 8. Explanation quality
 

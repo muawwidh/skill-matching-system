@@ -187,7 +187,11 @@ MISSED_CATEGORIES = frozenset({"technical_skill", "business_skill", "tool"})
 
 
 def read_gaps(gaps_path: Path) -> dict[int, list[str]]:
-    """Missed required skills and tools per job number from an error log; invalid rows raise."""
+    """Missed required skills and tools per job number from an error log; invalid rows raise.
+
+    Every job with at least one logged row is a key (possibly with no missed items), so a job
+    without extracted skills still counts as labelled when its errors were logged.
+    """
     with gaps_path.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
     if rows and set(GAP_COLUMNS) - set(rows[0]):
@@ -206,10 +210,11 @@ def read_gaps(gaps_path: Path) -> dict[int, list[str]]:
         if problems:
             invalid.append(f"line {line}: " + ", ".join(problems))
             continue
+        logged = missed[int(number.group(1))]
         if row["type"] == "missed" and row["requirement"] == "required" and row["category"] in MISSED_CATEGORIES:
             term = " ".join(row["term"].split()).casefold()
-            if term not in missed[int(number.group(1))]:
-                missed[int(number.group(1))].append(term)
+            if term not in logged:
+                logged.append(term)
     if invalid:
         raise ValueError("Invalid error-log rows: " + "; ".join(invalid[:20]))
     return dict(missed)
@@ -224,7 +229,7 @@ def score(labels_path: Path, gaps_path: Path | None = None) -> dict:
     """Precision of extracted skills and missed required skills from a labelled `labels.csv`.
 
     A job counts as labelled when at least one of its skill rows is labelled or its
-    `missed_required_skills` cell is filled; other jobs are excluded and listed. With
+    `missed_required_skills` cell is filled or (with an error log) it has a logged row; other jobs are excluded and listed. With
     `gaps_path`, the missed required skills and tools of the labelled jobs come from the
     error log (no entry = none missed) instead of the `missed_required_skills` column.
     """
@@ -248,7 +253,7 @@ def score(labels_path: Path, gaps_path: Path | None = None) -> dict:
         if row["row_type"] == "job":
             missed = _missed(row["missed_required_skills"])
             labels = skill_labels.get(row["job_no"], [])
-            labelled = any(labels) or missed is not None
+            labelled = any(labels) or missed is not None or (gaps is not None and _job_number(row) in gaps)
             if not labelled:
                 excluded.append(_job_number(row))
                 continue

@@ -531,6 +531,13 @@ Job extraction v4 and v4.1 (2026-11-24, D061; approved exceptions to the freeze)
   output, same 20 jobs, 116 skill rows, empty `gaps.csv` template; the
   unlabelled v4 files are in `v4-unlabelled-backup/`. `score-extraction --gaps FILE` reads missed
   skills from the error log and excludes jobs with nothing labelled.
+- Extraction sample 2 labelled (2026-11-28), all 20 jobs: precision 101/116
+  = 0.871 (v3 baseline 0.766), missed required skills/tools 115 (5.75 per
+  job; baseline 8.15), approximate recall 0.47 (baseline 0.41); results in
+  `docs/evaluation.md` §7. Ten error-log rows with categories outside the
+  allowed list were mapped in a scratch copy (rater's file unchanged). Scorer
+  fix: a job with no extracted skills counts as labelled when it has
+  error-log rows.
 - Tests: `tests/test_job_extraction_v4.py`, `tests/test_job_extraction_v41.py`,
   `tests/test_extraction_sample.py`.
 
