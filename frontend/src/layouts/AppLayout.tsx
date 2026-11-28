@@ -109,7 +109,7 @@ export function AppLayout() {
       <a className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-30 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2" href="#main">
         Skip to content
       </a>
-      <header className="border-b border-line bg-white/90 backdrop-blur">
+      <header className="relative z-40 border-b border-line bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-content flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8">
           <Link to="/dashboard" aria-label="SkillGap dashboard">
             <Wordmark />
