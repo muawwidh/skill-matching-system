@@ -396,12 +396,53 @@ labels, 15 skills were marked incorrect but 14 false positives were logged.
 
 ## 8. Explanation quality
 
-*Placeholder — to be completed.* A small study of whether candidates find the
-job explanations (skills you have, related skills, skills to develop,
-experience line) correct and useful.
+A small study of whether the skill explanations shown on job cards are
+correct. Prepared, not yet run.
+
+### Protocol
+
+- **CVs.** Each account uses either a synthetic CV written for the study or
+  a real CV whose owner has given written consent to its use in this study
+  (purpose, what is exported, who sees it, deletion afterwards). No other CVs
+  are used. Accounts are ordinary candidate accounts; the CV is uploaded with
+  consent to processing and its skills are reviewed as a candidate would.
+- **Export.** For each account, `python -m app.evaluation.explanation_study
+  export --account EMAIL` writes the candidate's top 5 jobs, as shown on the
+  Matches page (same retrieval, active CV, filter setting and duplicate
+  folding), to `evaluation/local/explanation-study-<date>/<account>.csv`
+  (git-ignored). One row per item shown: every matched, related and missing
+  skill and every compared language, with job title, skill, how it matched,
+  whether the job skill was reviewed, the job's evidence sentence and, for
+  matched and related items, the CV evidence sentence. The export is
+  read-only and never overwrites a file.
+- **Judging.** The evaluator reads the CV and the job ad (not only the
+  evidence sentences in the file) and fills `verdict` (correct / incorrect)
+  for every row, plus `usefulness` (useful / misleading) for related rows,
+  and an optional `note`:
+
+| Item | "correct" means |
+| --- | --- |
+| Matched | The ad asks for this skill and the CV shows it. |
+| Related | The ad asks for this skill, the CV does not show it, and the named CV skill really is related to it. |
+| Missing | The ad asks for this skill and the CV does not show it, also not under another wording. |
+| Language in profile / not in profile | The ad asks for the language, and the CV does / does not show it (level not judged). |
+
+  A row is also incorrect when the item is not a requirement of the job at
+  all (an extraction error). A related item is "useful" when the hint would
+  help the candidate judge the gap, and "misleading" when it suggests a
+  closeness that is not there; usefulness is judged regardless of the
+  verdict.
+- **Scoring.** `python -m app.evaluation.explanation_study score FILE...`
+  reports precision with 95 % Wilson intervals for matched, related and
+  missing items (and languages) separately, by requirement, the share of
+  related items judged useful, and the rows left unjudged.
+- **Limits.** Few accounts and one evaluator; synthetic CVs may be cleaner
+  than real ones. The study judges only what is shown: skills the system did
+  not extract at all are covered by the extraction evaluation (section 7).
 
 | Measure | Value |
 | --- | --- |
-| Participants | |
-| Method | |
-| Results | |
+| Accounts | |
+| Jobs / items judged | |
+| Precision: matched / related / missing | |
+| Related items judged useful | |

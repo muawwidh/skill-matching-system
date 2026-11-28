@@ -538,6 +538,12 @@ Job extraction v4 and v4.1 (2026-11-24, D061; approved exceptions to the freeze)
   allowed list were mapped in a scratch copy (rater's file unchanged). Scorer
   fix: a job with no extracted skills counts as labelled when it has
   error-log rows.
+- Explanation-quality study prepared, not run (2026-11-28):
+  `python -m app.evaluation.explanation_study export --account EMAIL`
+  (read-only; top 5 jobs, one row per shown matched / related / missing
+  skill and compared language, empty verdict / usefulness / note) and
+  `score FILE...`; protocol in `docs/evaluation.md` §8. Tests:
+  `tests/test_explanation_study.py`.
 - Tests: `tests/test_job_extraction_v4.py`, `tests/test_job_extraction_v41.py`,
   `tests/test_extraction_sample.py`.
 
