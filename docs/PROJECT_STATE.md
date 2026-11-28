@@ -609,6 +609,50 @@ Frontend redesign v2 (2026-11-27), presentation only, from an approved mockup:
 - Tests: backend `tests/test_skill_map.py`; frontend `tests/skillMap.test.ts`,
   `tests/skills.test.ts`. Pages checked in headless Chromium with a synthetic
   candidate account, deleted afterwards. Staff pages not checked visually.
+- Follow-up fix: the account menu and ⓘ tooltips no longer go under animated
+  cards (header raised; tooltips rendered in `document.body`, fixed position).
+
+Active CV (2026-11-28, D063, supersedes D041):
+- Migration `0015_active_cv`: `candidate_profiles.active_cv_id` (nullable,
+  `ON DELETE SET NULL`), backfilled with each profile's newest CV. Live: all
+  14 profiles backfilled with their newest CV; snapshot taken first
+  (`skillgap-snapshots/skillgap-pre-0015-active-cv-*.dump`, outside the repo).
+- New upload becomes active; deleting the active CV activates the newest
+  remaining one; `PUT /cvs/{id}/active` switches and re-embeds (auto
+  re-index). `CvDocumentRead.is_active`, `MatchingProfileRead.active_cv_id`,
+  `WorkEntryRead.used_for_matching`.
+- Matching profile = active CV's skills/languages + rows without a CV (manual
+  skills and languages); work entries typed in or taken from the active CV.
+  Used by the embedding input, skill coverage, languages and experience.
+- UI: "Matching with" on Matches, "Use for matching" / "Active" per CV and
+  "Matching with <CV>" in the profile summary; the profile skill map shows
+  the active CV plus added skills.
+- Live re-index: 12 profiles unchanged (all 8 evaluation profiles have one
+  CV), 1 re-embedded, 1 without approved skills.
+- Tests: `tests/test_active_cv.py`; PostgreSQL lifecycle and retrieval
+  fixtures updated.
+
+Taxonomy review queue (2026-11-28, D064):
+- `GET /taxonomy/reviews/summary` (read-only): pending suggestions (terms
+  without a selection) by source (candidate CVs, manual jobs, live jobs,
+  evaluation jobs, evaluation profiles), by match type x confidence band
+  (0.95+, 0.90-0.95, 0.80-0.90, 0.70-0.80, <0.70), and the approval rate per
+  band from the latest human decision per suggestion (review events).
+- Evaluation suggestions are frozen: approve/reject and `POST /taxonomy/link`
+  on evaluation jobs/profiles return 403 "Frozen for evaluation"; review
+  groups carry `frozen`. Queue scopes: default = candidate CVs + manual jobs;
+  `live`; `evaluation` (read-only); `all`.
+- Evaluation profiles are tagged `candidate_profiles.source = "evaluation"`
+  with `python -m app.job_sources.cli mark-evaluation-profiles --mapping FILE
+  [--dry-run]` (reads only candidate user IDs). Live: 8 tagged; profile
+  re-index afterwards 13 unchanged, 0 re-embedded.
+- Live summary (2026-11-28): pending terms/suggestions by source: candidate
+  CVs 11/35, manual jobs 0/0, live jobs 874/2603, evaluation jobs 38/116,
+  evaluation profiles 18/62. Human decisions so far: 0.95+ 0 approved / 13
+  rejected; 0.80-0.90 1/0; 0.70-0.80 0/1; <0.70 0/1 (approvals are mostly
+  automatic, so they are not counted here).
+- Tests: `tests/test_review_queue_summary.py`; `test_review_queue_scope.py`
+  updated (default no longer lists evaluation terms).
 
 ## Stage 3 — Open Items
 

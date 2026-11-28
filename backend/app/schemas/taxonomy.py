@@ -140,12 +140,43 @@ class TaxonomyReviewGroup(BaseModel):
     inconsistent: bool
     # Term of a live job: the UI shows its pending suggestions as "automatic".
     live_job: bool = False
+    # Term of an evaluation job or evaluation profile: read-only ("frozen for evaluation").
+    frozen: bool = False
     candidates: list[TaxonomyLinkCandidateRead]
 
 
 class TaxonomyReviewPage(BaseModel):
     items: list[TaxonomyReviewGroup]
     has_more: bool
+
+
+class ReviewSourceCount(BaseModel):
+    source: str  # candidate_cvs | manual_jobs | live_jobs | evaluation_jobs | evaluation_profiles
+    terms: int
+    suggestions: int
+    frozen: bool
+    scope: str  # the queue scope that lists them: default | live | evaluation
+
+
+class ReviewTypeBandCount(BaseModel):
+    match_method: str
+    band: str
+    suggestions: int
+
+
+class ReviewBandRate(BaseModel):
+    band: str
+    pending: int
+    approved: int
+    rejected: int
+    approval_rate: float | None  # approved / (approved + rejected); None without decisions
+
+
+class TaxonomyReviewSummary(BaseModel):
+    """Read-only overview of the review queue: pending suggestions (terms without a selection)."""
+    by_source: list[ReviewSourceCount]
+    by_type_band: list[ReviewTypeBandCount]
+    bands: list[ReviewBandRate]
 
 
 class TaxonomyReviewEventRead(BaseModel):

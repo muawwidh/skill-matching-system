@@ -46,10 +46,14 @@ class ExperienceService:
     # -- relevance (item 5) -------------------------------------------------------------------
 
     def candidate_periods(self, profile_id: UUID) -> list[WorkPeriod]:
-        """The candidate's work entries with a chosen occupation; "present" ends this month."""
+        """The candidate's work entries with a chosen occupation; "present" ends this month.
+        Entries taken from a CV that is not the active CV are left out."""
         this_month = date(self.today.year, self.today.month, 1)
         periods = []
-        for entry in WorkEntryRepository(self.db).list_entries(profile_id):
+        from app.repositories.document_repository import DocumentRepository
+
+        active = DocumentRepository(self.db).active_cv_id(profile_id)
+        for entry in WorkEntryRepository(self.db).list_matching_entries(profile_id, active):
             code = self.catalog.isco_codes.get(entry.occupation_concept_id) if entry.occupation_concept_id else None
             if code:
                 periods.append(WorkPeriod(entry.start_month, entry.end_month or this_month, code))

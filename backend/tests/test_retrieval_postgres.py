@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 import os
 from uuid import uuid4
 
@@ -40,9 +41,11 @@ def pg_retrieval(monkeypatch):
         command.upgrade(config, "0007_taxonomy_review_audit")
         with Session(engine) as db:
             user = db.scalars(select(User).order_by(User.email)).first()
-            profile = CandidateProfile(user_id=user.id, consent_to_process_cv=True)
-            db.add(profile)
-            db.flush()
+            # candidate_profiles is at its 0007 shape (no active_cv_id), so SQL.
+            profile = SimpleNamespace(id=uuid4())
+            db.execute(text("INSERT INTO candidate_profiles (id, user_id, headline, summary, consent_to_process_cv, "
+                            "status, source) VALUES (:id, :u, '', '', true, 'active', 'candidate')"),
+                       {"id": profile.id, "u": user.id})
             # The jobs table is at its 0007 shape here, so the job and a legacy match row use SQL.
             job_id = uuid4()
             db.execute(text("INSERT INTO jobs (id, title, company, location, employment_type, description, "
@@ -80,7 +83,7 @@ def pg_retrieval(monkeypatch):
 def test_populated_upgrade_extension_dimension_downgrade_reupgrade(pg_retrieval):
     engine, config, profile_id, job_id, user_id = pg_retrieval
     with engine.connect() as connection:
-        assert connection.scalar(text("select version_num from alembic_version")) == "0014_candidate_language_level"
+        assert connection.scalar(text("select version_num from alembic_version")) == "0015_active_cv"
         assert connection.scalar(text("select extversion from pg_extension where extname='vector'"))
         assert connection.scalar(text("select format_type(a.atttypid,a.atttypmod) from pg_attribute a "
             "where a.attrelid='job_embeddings'::regclass and a.attname='embedding'")) == "vector(384)"

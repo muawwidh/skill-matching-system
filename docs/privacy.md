@@ -38,6 +38,11 @@ chooses, used to hide jobs above their experience.
 
 ## Access and confidentiality
 
+- **Active CV.** Matching uses one CV at a time (the newest one unless the
+  candidate switches): its confirmed skills and languages, plus skills,
+  languages and work entries the candidate added. Other CVs stay stored, and
+  the candidate can still see and delete them, but they are not used for
+  matching (D063).
 - Each candidate sees only their own CVs, skills, work entries and results.
 - Rankings and explanations can only be requested by the candidate they
   belong to; administrator and researcher accounts cannot request them.

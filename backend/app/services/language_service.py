@@ -48,7 +48,8 @@ class LanguageService:
 
     def _skills(self, user: User) -> list[CandidateSkill]:
         profile = self.repository.get_or_create_candidate_profile(user.id)
-        return [skill for skill in self.repository.list_candidate_skills(profile.id)
+        # The matching profile: the active CV's languages plus those added by hand.
+        return [skill for skill in self.repository.list_profile_skills(profile.id)
                 if skill.skill_type == LANGUAGE_TYPE]
 
     def list_languages(self, user: User) -> list[dict]:

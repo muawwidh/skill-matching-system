@@ -207,6 +207,9 @@ export function WorkEntriesPanel({ accessToken, cvNames = {} }: { accessToken: s
                         {monthLabel(entry.start_month)} – {monthLabel(entry.end_month)} · {durationLabel(entry.months)}
                         {fromCv ? ` · from ${fromCv}` : ""}
                       </p>
+                      {entry.used_for_matching === false ? (
+                        <p className="mt-0.5 text-xs text-gap-text">Not used: from a CV that is not active</p>
+                      ) : null}
                     </div>
                     <div className="flex gap-1.5">
                       <button aria-label={`Edit ${entry.title}`} className="btn-secondary h-8 w-8 p-0" onClick={() => edit(entry)} type="button">

@@ -1,4 +1,4 @@
-"""Live-job link suggestions are kept but not listed in the staff review queue by default."""
+"""Live-job and evaluation link suggestions are kept but not listed in the staff review queue by default."""
 from uuid import uuid4
 
 from sqlalchemy import func, select
@@ -20,7 +20,7 @@ def _job_term(db, source, text):
     return term.id
 
 
-def test_review_queue_defaults_to_cv_manual_and_evaluation_terms(client, db_session):
+def test_review_queue_defaults_to_cv_and_manual_terms(client, db_session):
     headers = {"Authorization": f"Bearer {register(client)}"}
     grant_researcher(db_session)
     assert client.post("/taxonomy/import/sample", headers=headers).status_code == 200
@@ -43,9 +43,11 @@ def test_review_queue_defaults_to_cv_manual_and_evaluation_terms(client, db_sess
 
     everything = {"Cv skill", "Manual skill", "Evaluation skill", "Live skill"}
     for base in ("/taxonomy/reviews?state=pending", "/admin/mappings/review?x=1"):
-        assert listed(base) == everything - {"Live skill"}
-        assert listed(base + "&scope=default") == everything - {"Live skill"}
+        # Default: the actionable items only; evaluation items are frozen and listed on their own.
+        assert listed(base) == {"Cv skill", "Manual skill"}
+        assert listed(base + "&scope=default") == {"Cv skill", "Manual skill"}
         assert listed(base + "&scope=live") == {"Live skill"}
+        assert listed(base + "&scope=evaluation") == {"Evaluation skill"}
         assert listed(base + "&scope=all") == everything
     assert client.get("/taxonomy/reviews?scope=other", headers=headers).status_code == 422
     # A lookup by term ID finds a live-job term from the default view.

@@ -3,12 +3,14 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { listCvSkillGroups, listCvs, listManualSkills } from "../api/documents";
 import { summarizeSkills } from "../utils/skills";
 
-/** CVs, their skill groups and the skills added by hand, merged into one summary (candidate accounts). */
+/** The matching profile as one summary (candidate accounts): the active CV's skill groups plus the skills
+ * added by hand. Other CVs' skills are kept but not used for matching, so they are not counted here. */
 export function useSkillSummary(accessToken: string, enabled = true) {
   const cvs = useQuery({ queryKey: ["cvs"], queryFn: () => listCvs(accessToken), enabled });
   const manual = useQuery({ queryKey: ["manual-skills"], queryFn: () => listManualSkills(accessToken), enabled });
+  const active = (cvs.data ?? []).filter((cv) => cv.is_active);
   const groups = useQueries({
-    queries: (cvs.data ?? []).map((cv) => ({
+    queries: active.map((cv) => ({
       queryKey: ["cv", cv.id, "skills", "groups"],
       queryFn: () => listCvSkillGroups(accessToken, cv.id),
       enabled,
@@ -18,7 +20,7 @@ export function useSkillSummary(accessToken: string, enabled = true) {
   const summary = loading
     ? null
     : summarizeSkills(
-        (cvs.data ?? []).map((cv, index) => ({ cvId: cv.id, groups: groups[index]?.data ?? [] })),
+        active.map((cv, index) => ({ cvId: cv.id, groups: groups[index]?.data ?? [] })),
         manual.data ?? [],
       );
   return { cvs, manual, summary, loading, error: cvs.error ?? manual.error ?? groups.find((query) => query.error)?.error ?? null };

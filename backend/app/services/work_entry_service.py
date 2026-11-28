@@ -46,9 +46,14 @@ class WorkEntryService:
 
     def list_entries(self, user: User) -> list[dict]:
         catalog = occupation_catalog(self.db)
-        entries = self.repository.list_entries(self._profile_id(user))
+        from app.repositories.document_repository import DocumentRepository
+
+        profile_id = self._profile_id(user)
+        entries = self.repository.list_entries(profile_id)
+        active = DocumentRepository(self.db).active_cv_id(profile_id)
         self.db.commit()
-        return [self._read(entry, catalog) for entry in entries]
+        return [{**self._read(entry, catalog), "used_for_matching": entry.source_cv_id in (None, active)}
+                for entry in entries]
 
     def _apply(self, entry: CandidateWorkEntry, payload: WorkEntryWrite) -> None:
         start = month_to_date(payload.start_month)

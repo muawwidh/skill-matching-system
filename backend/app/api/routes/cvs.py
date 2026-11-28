@@ -68,6 +68,16 @@ def delete_cv(
     CvService(db).delete_my_cv(current_user, document_id, remove_work_entries)
 
 
+@router.put("/{document_id}/active", response_model=CvDocumentRead)
+def activate_cv(
+    document_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> CvDocumentRead:
+    """Use this CV for matching (one active CV per profile); the profile is re-embedded."""
+    return CvService(db).activate_my_cv(current_user, document_id)
+
+
 @router.post("/{document_id}/process", response_model=CvDocumentRead)
 def process_cv(
     document_id: UUID,

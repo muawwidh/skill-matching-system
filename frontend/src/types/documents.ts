@@ -20,6 +20,8 @@ export type CvDocument = {
   size_bytes: number;
   error_message: string;
   processed_at: string | null;
+  /** The CV used for matching (one per profile). */
+  is_active: boolean;
   sections: Section[];
 };
 
@@ -130,7 +132,8 @@ export type SkillStatusCounts = { approved: number; pending: number; rejected: n
 export type MatchingProfile = {
   retrieval_status: RecommendationStatus;
   retrieval_message: string;
-  cvs: { id: string; original_filename: string; source: string; processed_at: string | null; skills: SkillStatusCounts }[];
+  active_cv_id: string | null;
+  cvs: { id: string; original_filename: string; source: string; processed_at: string | null; skills: SkillStatusCounts; is_active: boolean }[];
   manual_skills: SkillStatusCounts;
   unattributed_skills: SkillStatusCounts;
 };

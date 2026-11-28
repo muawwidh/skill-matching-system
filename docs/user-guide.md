@@ -17,8 +17,13 @@ Go to **My profile** → **My CVs**.
 - Tick the consent box and select **Upload and process**.
 
 The text is read, split into sections and searched for skills. Scanned PDFs
-(images of text) cannot be read. You can add more than one CV; skills from
-all of them form your profile.
+(images of text) cannot be read. You can add more than one CV, but matching
+uses **one CV at a time**: the newest one, unless you choose another with
+**Use for matching** next to a CV on My profile, or with **Matching with** on
+the Matches page. Matching uses that CV's confirmed skills and languages,
+plus everything you added yourself (skills, languages, work entries). Work
+entries taken from another CV are kept but not used while that CV is not
+active. Deleting the active CV makes your newest remaining CV active.
 
 ### 3. Check your skills
 
@@ -41,7 +46,8 @@ compared by name with the languages a job asks for; levels are not compared,
 and languages never change the order of your jobs.
 
 The box at the top shows your numbers (skills, ESCO links, work entries) and
-which CVs are used for matching.
+the CV used for matching. The skill map shows the skills of that CV plus the
+ones you added.
 
 ### 4. Add work experience (optional)
 
@@ -127,9 +133,15 @@ cannot see any candidate's results.
 - **Occupation mappings:** browse ESCO–O*NET occupation mappings.
 - **Taxonomy review:** skill terms whose link to a concept was not approved
   automatically. Choose the right concept, reject wrong suggestions, or replace
-  an existing selection; every decision is recorded with its history. The
-  default queue shows CV terms and terms of manually added jobs; use the scope
-  selector for live-job terms.
+  an existing selection; every decision is recorded with its history.
+  - The top row counts the pending terms per source; select one to open that
+    view. **Match types and confidence** shows the pending suggestions per
+    match type and confidence band, and how often people approved suggestions
+    in each band.
+  - The default queue shows what can be acted on: candidate CV terms and terms
+    of manually added jobs. Use the scope selector for live-job terms.
+  - Terms of evaluation jobs and evaluation profiles are **frozen for
+    evaluation**: they can be viewed (scope "Evaluation") but not changed.
 
 After importing a new ESCO release, run
 `python -m app.retrieval.cli embed-occupation-labels` on the server once.

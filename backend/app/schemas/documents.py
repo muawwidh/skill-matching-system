@@ -28,16 +28,19 @@ class MatchingProfileCv(BaseModel):
     source: str
     processed_at: datetime | None
     skills: SkillStatusCounts
+    is_active: bool = False
 
 
 class MatchingProfileRead(BaseModel):
-    """What feeds the candidate's matching profile: all CVs plus manual skills.
+    """What feeds the candidate's matching profile: the active CV plus manual skills.
 
     Only approved skills are used. `unattributed_skills` are extracted skills whose
     source CV term no longer exists (older rows); they still belong to the profile.
+    Skills of the other CVs (`is_active` false) are kept but not used.
     """
     retrieval_status: str
     retrieval_message: str
+    active_cv_id: UUID | None = None
     cvs: list[MatchingProfileCv]
     manual_skills: SkillStatusCounts
     unattributed_skills: SkillStatusCounts
@@ -79,6 +82,8 @@ class CvDocumentRead(BaseModel):
     size_bytes: int
     error_message: str
     processed_at: datetime | None
+    # The CV used for matching (one per profile).
+    is_active: bool = False
     sections: list[SectionRead] = []
 
     model_config = {"from_attributes": True}

@@ -22,6 +22,7 @@ import { RankBadge } from "../ui/Badges";
 import { Chip } from "../ui/Chip";
 import { SkillBar } from "../ui/CoverageBar";
 import { EmptyState, ErrorText, Notice, Skeleton } from "../ui/Feedback";
+import { MatchingWith } from "../components/ActiveCv";
 import { CardTitle, PageHeader, riseDelay } from "../ui/Page";
 import { Pager } from "../ui/Pager";
 import { Tip } from "../ui/Tip";
@@ -196,6 +197,7 @@ function CandidateJobs({ accessToken }: { accessToken: string }) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-4">
+          <MatchingWith accessToken={accessToken} onChanged={() => { setPage(1); setPreview(null); setParams({}, { replace: true }); }} />
           <Controls
             data={data}
             filterPending={filter.isPending}

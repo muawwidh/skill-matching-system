@@ -86,6 +86,50 @@ class DocumentRepository:
             )
         )
 
+    # -- Active CV: the CV used for matching (supersedes D041) ---------------------------------------
+
+    def cv_ids_newest_first(self, candidate_profile_id: UUID) -> list[UUID]:
+        return list(self.db.scalars(select(CvDocument.id).where(
+            CvDocument.candidate_profile_id == candidate_profile_id).order_by(
+            CvDocument.created_at.desc(), CvDocument.id.desc())))
+
+    def active_cv_id(self, candidate_profile_id: UUID) -> UUID | None:
+        """The stored active CV; if none is stored (or it is gone), the most recently uploaded CV."""
+        stored = self.db.scalar(select(CandidateProfile.active_cv_id).where(
+            CandidateProfile.id == candidate_profile_id))
+        ids = self.cv_ids_newest_first(candidate_profile_id)
+        if stored in ids:
+            return stored
+        return ids[0] if ids else None
+
+    def set_active_cv(self, profile: CandidateProfile, document_id: UUID | None) -> bool:
+        """Store the active CV. The matching profile changes, so the embedding is marked stale and
+        re-embedded after commit. Returns whether anything changed."""
+        from app.repositories.retrieval_repository import RetrievalRepository
+
+        changed = profile.active_cv_id != document_id or self.active_cv_id(profile.id) != document_id
+        profile.active_cv_id = document_id
+        self.db.flush()
+        if changed:
+            RetrievalRepository(self.db).invalidate_profile(profile.id)
+        return changed
+
+    def _matching_skills_query(self, candidate_profile_id: UUID):
+        """Skills of the matching profile: the active CV's skills plus every skill without a CV
+        (added by hand, or whose source term no longer exists). Other CVs' skills are left out."""
+        active = self.active_cv_id(candidate_profile_id)
+        return (select(CandidateSkill)
+                .join(ExtractedCandidateTerm, CandidateSkill.extracted_term_id == ExtractedCandidateTerm.id,
+                      isouter=True)
+                .where(CandidateSkill.candidate_profile_id == candidate_profile_id,
+                       CandidateSkill.extracted_term_id.is_(None)
+                       | (ExtractedCandidateTerm.cv_document_id == active)))
+
+    def list_profile_skills(self, candidate_profile_id: UUID) -> list[CandidateSkill]:
+        """All skill rows of the matching profile (any review status)."""
+        return list(self.db.scalars(self._matching_skills_query(candidate_profile_id).order_by(
+            CandidateSkill.normalized_text, CandidateSkill.id)))
+
     def get_cv_document(self, document_id: UUID, candidate_profile_id: UUID) -> CvDocument | None:
         return self.db.scalar(
             select(CvDocument)
@@ -127,6 +171,8 @@ class DocumentRepository:
         term_ids = list(self.db.scalars(select(ExtractedCandidateTerm.id).where(
             ExtractedCandidateTerm.cv_document_id.in_(documents)))) if documents else []
         counts: dict[str, int] = {}
+        profile.active_cv_id = None  # the CVs are deleted below
+        self.db.flush()
 
         def delete(name: str, model, *where) -> None:
             counts[name] = self.db.query(model).filter(*where).delete(synchronize_session=False)
@@ -573,16 +619,9 @@ class DocumentRepository:
         )
 
     def list_matchable_candidate_skills(self, candidate_profile_id: UUID) -> list[CandidateSkill]:
-        return list(
-            self.db.scalars(
-                select(CandidateSkill)
-                .where(
-                    CandidateSkill.candidate_profile_id == candidate_profile_id,
-                    CandidateSkill.review_status == "approved",
-                )
-                .order_by(CandidateSkill.normalized_text, CandidateSkill.id)
-            )
-        )
+        """Approved skills of the matching profile (active CV plus manual skills)."""
+        return list(self.db.scalars(self._matching_skills_query(candidate_profile_id).where(
+            CandidateSkill.review_status == "approved").order_by(CandidateSkill.normalized_text, CandidateSkill.id)))
 
     def list_matchable_job_skills(self, job_id: UUID, include_unreviewed: bool = False) -> list[JobSkill]:
         """Approved job skills; with `include_unreviewed` also pending ones. Rejected never."""

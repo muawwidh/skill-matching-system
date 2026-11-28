@@ -22,11 +22,18 @@ class CandidateProfile(TimestampMixin, Base):
     consent_to_process_cv: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     status: Mapped[str] = mapped_column(String(50), default="active", nullable=False)
     source: Mapped[str] = mapped_column(String(50), default="candidate", nullable=False)
+    # The CV used for matching (D041 superseded, see DECISIONS). NULL: no CV, or not chosen yet,
+    # in which case the most recently uploaded CV is used (`DocumentRepository.active_cv_id`).
+    active_cv_id: Mapped[UUID] = mapped_column(
+        ForeignKey("cv_documents.id", ondelete="SET NULL", use_alter=True, name="fk_candidate_profiles_active_cv"),
+        nullable=True,
+    )
 
     cv_documents: Mapped[list["CvDocument"]] = relationship(
         back_populates="candidate_profile",
         cascade="all, delete-orphan",
         lazy="selectin",
+        foreign_keys="CvDocument.candidate_profile_id",
     )
 
 
@@ -47,7 +54,9 @@ class CvDocument(TimestampMixin, Base):
     error_message: Mapped[str] = mapped_column(Text, default="", nullable=False)
     processed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    candidate_profile: Mapped[CandidateProfile] = relationship(back_populates="cv_documents")
+    candidate_profile: Mapped[CandidateProfile] = relationship(
+        back_populates="cv_documents", foreign_keys=[candidate_profile_id])
+
     sections: Mapped[list["CvSection"]] = relationship(
         back_populates="cv_document",
         cascade="all, delete-orphan",

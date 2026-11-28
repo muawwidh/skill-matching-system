@@ -64,8 +64,19 @@ export type TaxonomyReviewGroup = {
   inconsistent: boolean;
   /** Term of a live job: its pending suggestions read "automatic" (wording only). */
   live_job?: boolean;
+  /** Term of an evaluation job or evaluation profile: read-only ("frozen for evaluation"). */
+  frozen?: boolean;
   selection: { candidate_id: string | null; concept: TaxonomyConcept; token: string } | null;
   candidates: TaxonomyLinkCandidate[];
+};
+
+export type ReviewSource = "candidate_cvs" | "manual_jobs" | "live_jobs" | "evaluation_jobs" | "evaluation_profiles";
+
+/** Read-only overview of pending suggestions (terms without a selection). */
+export type TaxonomyReviewSummary = {
+  by_source: { source: ReviewSource; terms: number; suggestions: number; frozen: boolean; scope: "default" | "live" | "evaluation" }[];
+  by_type_band: { match_method: string; band: string; suggestions: number }[];
+  bands: { band: string; pending: number; approved: number; rejected: number; approval_rate: number | null }[];
 };
 
 export type TaxonomyReviewEvent = {

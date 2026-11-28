@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies.auth import get_current_user
 from app.db.models import (
-    ApprovedTaxonomyLink, CandidateProfileEmbedding, CandidateSkill, CvDocument,
+    ApprovedTaxonomyLink, CandidateProfile, CandidateProfileEmbedding, CandidateSkill, CvDocument,
     ExtractedCandidateTerm, Job, JobSkill, TaxonomyConcept, TaxonomyLinkCandidate, TaxonomyVersion, User,
 )
 from app.db.models.taxonomy import TaxonomyReviewEvent
@@ -249,8 +249,16 @@ def test_two_cvs_reprocessing_and_deletion_preserve_other_evidence(pg_database):
         assert {skill.normalized_text for skill in fresh.scalars(select(CandidateSkill).where(
             CandidateSkill.candidate_profile_id == profile_id, CandidateSkill.review_status == "approved"
         ))} >= {"python", "docker", "go"}
+        # The new CV is active: the first CV's skills are kept but not used (active CV, not all CVs).
+        assert DocumentRepository(fresh).active_cv_id(profile_id) == cv2_id
         source = RetrievalRepository(fresh).profile_input(profile_id)
-        assert source is not None and "Python" in source.text and "Docker" in source.text
+        assert source is not None and "Docker" in source.text and "Python" not in source.text
+
+    with Session(engine) as db:
+        CvService(db).activate_my_cv(db.get(User, user_id), cv1_id)
+    with Session(engine) as fresh:
+        source = RetrievalRepository(fresh).profile_input(profile_id)
+        assert source is not None and "Python" in source.text and "Docker" not in source.text
         assert "SQL" not in source.text
 
     with Session(engine) as db:
@@ -281,6 +289,8 @@ def test_two_cvs_reprocessing_and_deletion_preserve_other_evidence(pg_database):
         CvService(db).delete_my_cv(db.get(User, user_id), cv1_id)
     with Session(engine) as fresh:
         assert fresh.get(CvDocument, cv1_id) is None
+        # The deleted CV was active: the newest remaining CV is active now.
+        assert fresh.get(CandidateProfile, profile_id).active_cv_id == cv2_id
         assert fresh.get(CandidateSkill, docker_id).review_status == "approved"
         assert fresh.get(ExtractedCandidateTerm, docker_term_id) is not None
         assert fresh.get(CandidateSkill, manual_id) is not None

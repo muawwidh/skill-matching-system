@@ -67,7 +67,10 @@ class RetrievalRepository:
         return result
 
     def profile_input(self, profile_id: UUID):
-        skills = list(self.db.scalars(select(CandidateSkill).where(CandidateSkill.candidate_profile_id == profile_id)))
+        from app.repositories.document_repository import DocumentRepository
+        # The matching profile: the active CV's skills plus manual skills (all review statuses, so
+        # the source hash changes with any row, as before).
+        skills = DocumentRepository(self.db).list_profile_skills(profile_id)
         # Profile languages (found by the language rule or added on My profile) never enter the embedding.
         from app.services.language_service import profile_language_ids
         languages = profile_language_ids(self.db, skills)

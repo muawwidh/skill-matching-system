@@ -11,7 +11,7 @@ const sections = [
   },
   {
     title: "What is used for matching",
-    text: "Only the skills you have confirmed. Your languages are only compared by name with the languages a job asks for and shown next to the job; they never change the order. Age, gender, religion, nationality, marital status, photographs and other personal characteristics are not used.",
+    text: "One CV at a time, which you choose (the newest one unless you switch): its confirmed skills and languages, plus the skills, languages and work entries you added yourself. Your other CVs stay stored but are not used until you switch to them. Your languages are only compared by name with the languages a job asks for and shown next to the job; they never change the order. Age, gender, religion, nationality, marital status, photographs and other personal characteristics are not used.",
   },
   {
     title: "Who sees your results",

@@ -45,7 +45,7 @@ def backfill(db: Session, exclude_users: set[UUID], apply: bool = False) -> Coun
                                                    CvDocument.candidate_profile_id == CandidateProfile.id)
                            .where(CvDocument.status == "processed", CandidateProfile.user_id.not_in(exclude_users))
                            .order_by(CvDocument.id)).all()
-    counts["excluded_cvs"] = db.query(CvDocument).join(CandidateProfile).filter(
+    counts["excluded_cvs"] = db.query(CvDocument).join(CandidateProfile, CvDocument.candidate_profile_id == CandidateProfile.id).filter(
         CandidateProfile.user_id.in_(exclude_users)).count()
     for document in documents:
         counts["cvs"] += 1

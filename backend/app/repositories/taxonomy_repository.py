@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, delete, func, insert, or_, select, text
+from sqlalchemy import and_, case, delete, func, insert, or_, select, text
 from sqlalchemy.orm import Session, selectinload
 
 from app.db.models import (
@@ -19,6 +19,22 @@ from app.db.models import (
 )
 from app.db.models.taxonomy import OnetDataRecord, TaxonomyRelationship, TaxonomyReviewEvent
 from app.taxonomy.normalization import normalize_taxonomy_text
+
+
+EVALUATION_PROFILE_SOURCE = "evaluation"  # candidate_profiles.source of the 8 evaluation profiles
+REVIEW_SOURCES = ("candidate_cvs", "manual_jobs", "live_jobs", "evaluation_jobs", "evaluation_profiles")
+# (key, lower bound inclusive, upper bound exclusive); keys sort from high to low confidence.
+CONFIDENCE_BANDS = (("0.95+", 0.95, 9.0), ("0.90-0.95", 0.90, 0.95), ("0.80-0.90", 0.80, 0.90),
+                    ("0.70-0.80", 0.70, 0.80), ("<0.70", -9.0, 0.70))
+
+
+def confidence_band(value: float) -> str:
+    return next(key for key, low, high in CONFIDENCE_BANDS if low <= value < high)
+
+
+def confidence_band_expression(column):
+    return case(*[(and_(column >= low, column < high), key) for key, low, high in CONFIDENCE_BANDS[:-1]],
+                else_=CONFIDENCE_BANDS[-1][0])
 
 
 class TaxonomyRepository:
@@ -450,25 +466,115 @@ class TaxonomyRepository:
                                 .where(ExtractedJobTerm.id == term_id))
         return source is not None and source not in NON_LIVE_SOURCES
 
-    @staticmethod
-    def review_scope_filter(scope: str):
-        """Which link suggestions a staff review queue shows.
+    # --- Review queue scope ----------------------------------------------------------------------
+    # Sources of link suggestions, in display order. Suggestions on evaluation jobs and evaluation
+    # profiles (candidate_profiles.source = "evaluation") are frozen: listed, never changed.
 
-        "default": CV terms and terms of manual/evaluation jobs; "live": terms of live
-        jobs only; "all": everything. Live-job suggestions are kept, just not listed by default.
-        """
-        from app.db.models import ExtractedJobTerm, Job
-        from app.job_sources import NON_LIVE_SOURCES
+    @staticmethod
+    def _term_sets():
+        from app.db.models import CandidateProfile, CvDocument, Job
+        from app.job_sources import EVALUATION_SOURCE, NON_LIVE_SOURCES
 
         candidate = TaxonomyLinkCandidate
-        live_terms = (select(ExtractedJobTerm.id).join(Job, Job.id == ExtractedJobTerm.job_id)
-                      .where(Job.source.not_in(sorted(NON_LIVE_SOURCES))))
-        is_live = and_(candidate.term_source == "job", candidate.extracted_term_id.in_(live_terms))
+        job_terms = lambda *where: select(ExtractedJobTerm.id).join(Job, Job.id == ExtractedJobTerm.job_id).where(*where)
+        eval_profile_terms = (select(ExtractedCandidateTerm.id)
+                              .join(CvDocument, CvDocument.id == ExtractedCandidateTerm.cv_document_id)
+                              .join(CandidateProfile, CandidateProfile.id == CvDocument.candidate_profile_id)
+                              .where(CandidateProfile.source == EVALUATION_PROFILE_SOURCE))
+        is_job, is_cv = candidate.term_source == "job", candidate.term_source == "candidate"
+        return {
+            "evaluation_jobs": and_(is_job, candidate.extracted_term_id.in_(job_terms(Job.source == EVALUATION_SOURCE))),
+            "evaluation_profiles": and_(is_cv, candidate.extracted_term_id.in_(eval_profile_terms)),
+            "live_jobs": and_(is_job, candidate.extracted_term_id.in_(job_terms(Job.source.not_in(sorted(NON_LIVE_SOURCES))))),
+        }
+
+    @classmethod
+    def review_scope_filter(cls, scope: str):
+        """Which link suggestions a staff review queue shows.
+
+        "default": the actionable ones, CV terms of candidates and terms of manual jobs;
+        "live": terms of live jobs; "evaluation": terms of evaluation jobs and evaluation
+        profiles (frozen, read-only); "all": everything. Nothing is deleted by a scope.
+        """
+        sets = cls._term_sets()
+        frozen = or_(sets["evaluation_jobs"], sets["evaluation_profiles"])
         if scope == "live":
-            return is_live
+            return sets["live_jobs"]
+        if scope == "evaluation":
+            return frozen
         if scope == "default":
-            return ~is_live
+            return and_(~sets["live_jobs"], ~frozen)
         return None
+
+    def is_frozen_term(self, term_source: str, term_id: UUID) -> bool:
+        """True for terms of evaluation jobs and evaluation profiles: their suggestions are read-only."""
+        from app.db.models import CandidateProfile, CvDocument, Job
+        from app.job_sources import EVALUATION_SOURCE
+
+        if term_source == "job":
+            return self.db.scalar(select(Job.source).join(ExtractedJobTerm, ExtractedJobTerm.job_id == Job.id)
+                                  .where(ExtractedJobTerm.id == term_id)) == EVALUATION_SOURCE
+        return self.db.scalar(select(CandidateProfile.source)
+                              .join(CvDocument, CvDocument.candidate_profile_id == CandidateProfile.id)
+                              .join(ExtractedCandidateTerm, ExtractedCandidateTerm.cv_document_id == CvDocument.id)
+                              .where(ExtractedCandidateTerm.id == term_id)) == EVALUATION_PROFILE_SOURCE
+
+    def is_frozen_document(self, term_source: str, document_id: UUID) -> bool:
+        from app.db.models import CandidateProfile, CvDocument, Job
+        from app.job_sources import EVALUATION_SOURCE
+
+        if term_source == "job":
+            return self.db.scalar(select(Job.source).where(Job.id == document_id)) == EVALUATION_SOURCE
+        return self.db.scalar(select(CandidateProfile.source).join(
+            CvDocument, CvDocument.candidate_profile_id == CandidateProfile.id).where(
+            CvDocument.id == document_id)) == EVALUATION_PROFILE_SOURCE
+
+    def _without_selection(self):
+        candidate = TaxonomyLinkCandidate
+        return ~select(ApprovedTaxonomyLink.id).where(
+            ApprovedTaxonomyLink.term_source == candidate.term_source,
+            ApprovedTaxonomyLink.extracted_term_id == candidate.extracted_term_id,
+        ).exists()
+
+    def pending_summary(self) -> dict:
+        """Read-only counts of pending suggestions (terms without a selection, as in the queue):
+        per source (terms and suggestions), and per match type x confidence band."""
+        candidate = TaxonomyLinkCandidate
+        sets = self._term_sets()
+        source = case((sets["evaluation_jobs"], "evaluation_jobs"), (sets["evaluation_profiles"], "evaluation_profiles"),
+                      (sets["live_jobs"], "live_jobs"), (candidate.term_source == "job", "manual_jobs"),
+                      else_="candidate_cvs")
+        band = confidence_band_expression(candidate.confidence_score)
+        pending = [candidate.review_status == "pending", self._without_selection()]
+        by_source = {key: {"terms": 0, "suggestions": 0} for key in REVIEW_SOURCES}
+        for key, terms, suggestions in self.db.execute(
+                select(source, func.count(func.distinct(candidate.extracted_term_id)), func.count())
+                .where(*pending).group_by(source)):
+            by_source[key] = {"terms": terms, "suggestions": suggestions}
+        by_type_band = [{"match_method": method, "band": band_key, "suggestions": count}
+                        for method, band_key, count in self.db.execute(
+                            select(candidate.match_method, band, func.count()).where(*pending)
+                            .group_by(candidate.match_method, band).order_by(candidate.match_method, band))]
+        return {"by_source": by_source, "by_type_band": by_type_band}
+
+    def human_decisions_by_band(self) -> dict[str, dict[str, int]]:
+        """The latest human decision per suggestion, from the append-only review events, by the
+        confidence band the suggestion had before that decision (corrections count as approvals)."""
+        latest: dict[UUID, TaxonomyReviewEvent] = {}
+        for event in self.db.scalars(select(TaxonomyReviewEvent).where(
+                TaxonomyReviewEvent.reviewer_id.is_not(None),
+                TaxonomyReviewEvent.action.in_(("approved", "replaced", "rejected")))
+                .order_by(TaxonomyReviewEvent.created_at, TaxonomyReviewEvent.id)):
+            latest[event.candidate_id] = event
+        result = {key: {"approved": 0, "rejected": 0} for key, _, _ in CONFIDENCE_BANDS}
+        for event in latest.values():
+            before = next((item for item in (event.before_state or {}).get("candidates", [])
+                           if item.get("id") == str(event.candidate_id)), None)
+            if before is None or before.get("confidence") is None:
+                continue
+            outcome = "rejected" if event.action == "rejected" else "approved"
+            result[confidence_band(float(before["confidence"]))][outcome] += 1
+        return result
 
     def review_terms(self, state: str, query: str, limit: int, offset: int, scope: str = "default"):
         candidate = TaxonomyLinkCandidate

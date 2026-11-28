@@ -11,6 +11,8 @@ export type WorkEntry = {
   source: "manual" | "cv_detected";
   /** The CV a "cv_detected" entry was taken from; null for manual entries. */
   source_cv_id: string | null;
+  /** False for entries taken from a CV that is not the active CV. */
+  used_for_matching: boolean;
   months: number;
   occupation: Occupation | null;
 };

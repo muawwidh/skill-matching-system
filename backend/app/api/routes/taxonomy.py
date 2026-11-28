@@ -20,6 +20,7 @@ from app.schemas.taxonomy import (
     TaxonomyLinkRequest,
     TaxonomyLinkReview,
     TaxonomyLinkRunResult,
+    TaxonomyReviewSummary,
     TaxonomyVersionRead,
 )
 from app.services.taxonomy_service import TaxonomyService
@@ -34,11 +35,21 @@ taxonomy_admin = require_roles(settings.ADMIN_ROLE, settings.RESEARCHER_ROLE)
 def review_groups(
     state: str = Query("pending", pattern="^(pending|selected|all)$"),
     q: str = Query("", max_length=200), limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
-    scope: str = Query("default", pattern="^(default|live|all)$"),
+    scope: str = Query("default", pattern="^(default|live|evaluation|all)$"),
     current_user: User = Depends(taxonomy_admin), db: Session = Depends(get_db),
 ) -> TaxonomyReviewPage:
-    # default: CV, manual and evaluation job terms; live: live-job terms only.
+    # default: actionable terms (candidate CVs, manual jobs); live: live-job terms;
+    # evaluation: evaluation jobs and profiles (frozen, read-only); all: everything.
     return TaxonomyService(db).review_groups(state, q, limit, offset, scope)
+
+
+@router.get("/reviews/summary", response_model=TaxonomyReviewSummary)
+def review_summary(
+    current_user: User = Depends(taxonomy_admin), db: Session = Depends(get_db),
+) -> TaxonomyReviewSummary:
+    """Read-only: pending suggestions by source, match type and confidence band, and the approval
+    rate per band from past human decisions."""
+    return TaxonomyService(db).review_summary()
 
 
 @router.get("/reviews/{term_source}/{term_id}/history", response_model=list[TaxonomyReviewEventRead])
@@ -185,7 +196,9 @@ def link_terms(
     current_user: User = Depends(taxonomy_admin),
     db: Session = Depends(get_db),
 ) -> TaxonomyLinkRunResult:
-    return TaxonomyService(db).link_document(payload.term_source, payload.document_id)
+    service = TaxonomyService(db)
+    service.ensure_document_not_frozen(payload.term_source, payload.document_id)
+    return service.link_document(payload.term_source, payload.document_id)
 
 
 @router.put("/link/{candidate_id}/approve", response_model=TaxonomyLinkCandidateRead)

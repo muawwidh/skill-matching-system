@@ -10,6 +10,9 @@ from sqlalchemy.orm import Session
 from app.db.models import TaxonomyConcept, User
 from app.repositories.taxonomy_repository import TaxonomyRepository
 from app.schemas.taxonomy import (
+    ReviewBandRate,
+    ReviewSourceCount,
+    TaxonomyReviewSummary,
     TaxonomyReviewEventRead,
     TaxonomyReviewGroup,
     TaxonomyReviewPage,
@@ -51,6 +54,9 @@ def _acronym_safe(term) -> bool:
     # Curated dictionary terms (SQL, AWS) have fixed labels and keep the normal linking.
     curated = method.startswith(("dictionary@", "spacy_phrase_matcher@"))
     return "@v4" in method and not curated and is_short_acronym(term.raw_text)
+
+
+FROZEN_DETAIL = "Frozen for evaluation: suggestions on evaluation jobs and evaluation profiles are read-only."
 
 
 class TaxonomyService:
@@ -374,6 +380,8 @@ class TaxonomyService:
             candidate = self.repository.get_link_candidate(candidate_id)
             if not candidate:
                 raise HTTPException(status_code=404, detail="Taxonomy link candidate not found.")
+            if self.repository.is_frozen_term(candidate.term_source, candidate.extracted_term_id):
+                raise HTTPException(status_code=403, detail=FROZEN_DETAIL)
             self.repository.lock_term(candidate.term_source, candidate.extracted_term_id)
             candidate = self.repository.get_link_candidate(candidate_id)
             if not candidate:
@@ -442,6 +450,30 @@ class TaxonomyService:
                 for item in self.repository.term_candidates(term_source, term_id)],
         }
 
+    def review_summary(self) -> TaxonomyReviewSummary:
+        """Pending suggestions by source, match type and confidence band, and the approval rate per
+        band from past human decisions. Reads only."""
+        from app.repositories.taxonomy_repository import CONFIDENCE_BANDS, REVIEW_SOURCES
+
+        pending = self.repository.pending_summary()
+        decisions = self.repository.human_decisions_by_band()
+        scopes = {"live_jobs": "live", "evaluation_jobs": "evaluation", "evaluation_profiles": "evaluation"}
+        by_source = [ReviewSourceCount(source=key, **pending["by_source"][key], frozen=key.startswith("evaluation"),
+                                       scope=scopes.get(key, "default")) for key in REVIEW_SOURCES]
+        pending_by_band: dict[str, int] = {}
+        for row in pending["by_type_band"]:
+            pending_by_band[row["band"]] = pending_by_band.get(row["band"], 0) + row["suggestions"]
+        bands = []
+        for key, _, _ in CONFIDENCE_BANDS:
+            approved, rejected = decisions[key]["approved"], decisions[key]["rejected"]
+            bands.append(ReviewBandRate(band=key, pending=pending_by_band.get(key, 0), approved=approved, rejected=rejected,
+                                        approval_rate=round(approved / (approved + rejected), 4) if approved + rejected else None))
+        return TaxonomyReviewSummary(by_source=by_source, by_type_band=pending["by_type_band"], bands=bands)
+
+    def ensure_document_not_frozen(self, term_source: str, document_id: UUID) -> None:
+        if self.repository.is_frozen_document(term_source, document_id):
+            raise HTTPException(status_code=403, detail=FROZEN_DETAIL)
+
     def review_groups(self, state: str, query: str, limit: int, offset: int, scope: str = "default") -> TaxonomyReviewPage:
         terms = self.repository.review_terms(state, query.strip(), limit + 1, offset, scope)
         groups = [self._review_group(term_source, term_id) for term_source, term_id in terms[:limit]]
@@ -457,6 +489,7 @@ class TaxonomyService:
         return TaxonomyReviewGroup(term_source=term_source, extracted_term_id=term_id,
             raw_text=candidates[0].raw_text, inconsistent=approved_ids != expected_ids,
             live_job=self.repository.is_live_job_term(term_source, term_id),
+            frozen=self.repository.is_frozen_term(term_source, term_id),
             selection=TaxonomySelectionRead(candidate_id=selected.link_candidate_id,
                 concept=self._concept_read(selected.concept), token=self._selection_token(selected)) if selected else None,
             candidates=[self._candidate_read(item) for item in candidates])

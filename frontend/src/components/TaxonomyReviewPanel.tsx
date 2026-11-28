@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, ArrowRightLeft, Check, History, Search, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowRightLeft, Check, History, Lock, Search, X } from "lucide-react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 
-import { listTaxonomyReviewHistory, listTaxonomyReviews, reviewTaxonomyLink, type TaxonomyReviewScope } from "../api/taxonomy";
-import type { TaxonomyLinkCandidate, TaxonomyReviewGroup } from "../types/taxonomy";
+import { getTaxonomyReviewSummary, listTaxonomyReviewHistory, listTaxonomyReviews, reviewTaxonomyLink, type TaxonomyReviewScope } from "../api/taxonomy";
+import type { TaxonomyLinkCandidate, TaxonomyReviewGroup, TaxonomyReviewSummary } from "../types/taxonomy";
+import { Tip } from "../ui/Tip";
 import { AUTOMATIC_LINK_TOOLTIP, reviewStatusLabel } from "../utils/reviewStatus";
 import { LoadingBlock } from "../ui/Feedback";
 
@@ -45,6 +46,73 @@ function ReviewHistory({ accessToken, group }: { accessToken: string; group: Tax
   </details>;
 }
 
+export const SOURCE_LABELS: Record<string, string> = {
+  candidate_cvs: "Candidate CVs", manual_jobs: "Manual jobs", live_jobs: "Live jobs",
+  evaluation_jobs: "Evaluation jobs", evaluation_profiles: "Evaluation profiles",
+};
+export const FROZEN_LABEL = "Frozen for evaluation";
+const percent = (value: number | null) => (value === null ? "—" : `${Math.round(value * 100)}%`);
+
+/** Read-only overview: pending suggestions per source (select one to open its view), match type × confidence, approval rates. */
+function ReviewSummary({ summary, scope, onScope }: {
+  summary: TaxonomyReviewSummary | undefined; scope: TaxonomyReviewScope; onScope: (scope: TaxonomyReviewScope) => void;
+}) {
+  if (!summary) return <div className="mt-3"><LoadingBlock label="Loading summary" lines={1} /></div>;
+  const methods = [...new Set(summary.by_type_band.map((row) => row.match_method))].sort();
+  const cell = (method: string, band: string) => summary.by_type_band.find((row) => row.match_method === method && row.band === band)?.suggestions ?? 0;
+  return (
+    <div className="mt-3 space-y-3">
+      <ul className="flex flex-wrap gap-2" aria-label="Pending terms by source">
+        {summary.by_source.map((row) => (
+          <li key={row.source}>
+            <button
+              aria-pressed={scope === row.scope}
+              className={`lift inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm ${scope === row.scope ? "border-ink bg-ink text-white" : "border-line bg-white text-ink"}`}
+              onClick={() => onScope(row.scope)}
+              title={`${row.suggestions} pending suggestion${row.suggestions === 1 ? "" : "s"}`}
+              type="button"
+            >
+              {row.frozen ? <Lock size={13} aria-label={FROZEN_LABEL} /> : null}
+              {SOURCE_LABELS[row.source] ?? row.source}
+              <span className="numeral">{row.terms}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <details className="text-sm">
+        <summary className="cursor-pointer font-medium text-ink">Match types and confidence</summary>
+        <div className="mt-2 grid gap-4 lg:grid-cols-2">
+          <table className="w-full text-left text-xs">
+            <caption className="eyebrow mb-1 text-left">Pending suggestions</caption>
+            <thead><tr className="text-muted"><th className="py-1 font-medium">Match type</th>{summary.bands.map((b) => <th key={b.band} className="py-1 text-right font-medium">{b.band}</th>)}</tr></thead>
+            <tbody>{methods.map((method) => (
+              <tr key={method} className="border-t border-line">
+                <th scope="row" className="py-1 font-normal">{matchMethodLabel(method)}</th>
+                {summary.bands.map((b) => <td key={b.band} className="numeral py-1 text-right">{cell(method, b.band) || "·"}</td>)}
+              </tr>
+            ))}</tbody>
+          </table>
+          <table className="w-full text-left text-xs">
+            <caption className="eyebrow mb-1 flex items-center gap-1 text-left">
+              Past human decisions
+              <Tip label="About approval rates" align="right">Latest staff or candidate decision per suggestion, by its confidence before the decision. Corrections count as approvals.</Tip>
+            </caption>
+            <thead><tr className="text-muted"><th className="py-1 font-medium">Band</th><th className="py-1 text-right font-medium">Approved</th><th className="py-1 text-right font-medium">Rejected</th><th className="py-1 text-right font-medium">Rate</th></tr></thead>
+            <tbody>{summary.bands.map((b) => (
+              <tr key={b.band} className="border-t border-line">
+                <th scope="row" className="py-1 font-normal">{b.band}</th>
+                <td className="numeral py-1 text-right">{b.approved}</td>
+                <td className="numeral py-1 text-right">{b.rejected}</td>
+                <td className="numeral py-1 text-right">{percent(b.approval_rate)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+  );
+}
+
 function Confirmation({ action, busy, onCancel, onConfirm }: { action: Action; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { const dialog = ref.current; dialog?.showModal(); return () => dialog?.close(); }, []);
@@ -76,6 +144,8 @@ export function TaxonomyReviewPanel({ accessToken }: { accessToken: string }) {
     queryKey: ["taxonomy", "reviews", state, filter, offset, scope],
     queryFn: () => listTaxonomyReviews(accessToken, state, filter, offset, scope),
   });
+  const summary = useQuery({ queryKey: ["taxonomy", "reviews", "summary"], queryFn: () => getTaxonomyReviewSummary(accessToken) });
+  const chooseScope = (value: TaxonomyReviewScope) => { setScope(value); setOffset(0); };
   const mutation = useMutation({
     mutationFn: (action: Action) => reviewTaxonomyLink(accessToken, action.candidate.id, action.status,
       action.status === "approved" && Boolean(action.group.selection && action.group.selection.candidate_id !== action.candidate.id),
@@ -83,7 +153,7 @@ export function TaxonomyReviewPanel({ accessToken }: { accessToken: string }) {
     onSuccess: (_, action) => {
       setConfirmation(null);
       setNotice(action.status === "approved" ? `Selected ${action.candidate.concept.preferred_label} for ${action.group.raw_text}.` : `Rejected ${action.candidate.concept.preferred_label} for ${action.group.raw_text}.`);
-      queryClient.invalidateQueries({ queryKey: ["taxonomy"] });
+      queryClient.invalidateQueries({ queryKey: ["taxonomy"] });  // includes the summary
       queryClient.invalidateQueries({ queryKey: ["cv"] });
     },
     onError: () => { setConfirmation(null); queryClient.invalidateQueries({ queryKey: ["taxonomy"] }); },
@@ -100,6 +170,7 @@ export function TaxonomyReviewPanel({ accessToken }: { accessToken: string }) {
   function search(event: FormEvent) { event.preventDefault(); setFilter(query.trim()); setOffset(0); }
   return <section className="card animate-rise">
     <h2 className="text-lg font-semibold text-ink">Taxonomy review</h2>
+    <ReviewSummary summary={summary.data} scope={scope} onScope={chooseScope} />
     <div role="tablist" aria-label="Review status" className="mt-3 flex gap-5 border-b border-line">
       {[["pending", "Pending"], ["selected", "Selected"], ["all", "All"]].map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={state === value}
         className={`border-b-2 px-1 py-2 text-sm ${state === value ? "border-ocean font-semibold text-ocean" : "border-transparent text-muted"}`}
@@ -112,9 +183,10 @@ export function TaxonomyReviewPanel({ accessToken }: { accessToken: string }) {
     <label className="mt-3 flex max-w-xl items-center gap-2 text-sm text-ink">
       Show suggestions for
       <select aria-label="Review scope" className="rounded-lg border border-line px-2 py-1 text-sm" value={scope}
-        onChange={(event) => { setScope(event.target.value as TaxonomyReviewScope); setOffset(0); }}>
-        <option value="default">CVs, manual and evaluation jobs</option>
-        <option value="live">Live jobs (imported)</option>
+        onChange={(event) => chooseScope(event.target.value as TaxonomyReviewScope)}>
+        <option value="default">To review: candidate CVs, manual jobs</option>
+        <option value="live">Live jobs</option>
+        <option value="evaluation">Evaluation (frozen)</option>
         <option value="all">Everything</option>
       </select>
     </label>
@@ -123,7 +195,10 @@ export function TaxonomyReviewPanel({ accessToken }: { accessToken: string }) {
     {reviews.isLoading ? <div className="py-4"><LoadingBlock label="Loading reviews" lines={4} /></div> : null}
     {reviews.data?.items.length === 0 ? <p className="py-4 text-sm text-muted">No reviews in this view.</p> : null}
     <div className="mt-4 space-y-4">{reviews.data?.items.map((group) => <article className="min-w-0 rounded-lg border border-line bg-white p-4" key={`${group.term_source}:${group.extracted_term_id}`}>
-      <h3 className="break-words font-semibold">{group.raw_text}</h3>
+      <h3 className="flex flex-wrap items-center gap-2 break-words font-semibold">
+        {group.raw_text}
+        {group.frozen ? <span className="inline-flex items-center gap-1 rounded-full bg-mist px-2 py-0.5 text-[11px] font-semibold text-muted"><Lock size={12} aria-hidden="true" />{FROZEN_LABEL}</span> : null}
+      </h3>
       <p className="mt-1 break-all text-xs text-muted">{group.term_source}{group.live_job ? " (live job)" : ""} · {group.extracted_term_id}</p>
       <p className="my-3 break-words text-sm"><span className="font-medium">Current selection: </span>{group.selection?.concept.preferred_label ?? "None"}</p>
       {group.inconsistent ? <p role="alert" className="mb-3 text-sm text-caution-text">Stored review statuses conflict with the current link. Selection confirmation or replacement will reconcile this term.</p> : null}
@@ -137,12 +212,12 @@ export function TaxonomyReviewPanel({ accessToken }: { accessToken: string }) {
               {selected ? "Selected" : item.review_status === "approved" ? "Inconsistent: not selected" : item.review_status === "superseded" ? "Superseded (previous selection)" : reviewStatusLabel(item.review_status, group.live_job)}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          {group.frozen ? null : <div className="flex flex-wrap gap-2">
             <button className={`${button} text-ocean`} disabled={mutation.isPending || Boolean(selected && !group.inconsistent)} type="button" onClick={() => review({ group, candidate: item, status: "approved" })}>
               {group.selection && !selected ? <ArrowRightLeft size={15} /> : <Check size={15} />}{selected ? group.inconsistent ? "Confirm selection" : "Selected" : group.selection ? "Replace selection" : "Select"}
             </button>
             <button className={`${button} text-miss-text`} disabled={mutation.isPending || (item.review_status === "rejected" && !selected)} type="button" onClick={() => review({ group, candidate: item, status: "rejected" })}><X size={15} />{selected ? "Reject selection" : "Reject"}</button>
-          </div>
+          </div>}
         </li>;
       })}</ul>
       <ReviewHistory accessToken={accessToken} group={group} />

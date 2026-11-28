@@ -15,6 +15,11 @@ class WorkEntryRepository:
             CandidateWorkEntry.candidate_profile_id == profile_id).order_by(
             CandidateWorkEntry.start_month.desc(), CandidateWorkEntry.id)))
 
+    def list_matching_entries(self, profile_id: UUID, active_cv_id: UUID | None) -> list[CandidateWorkEntry]:
+        """Entries used for matching: manual ones (no source CV) and those taken from the active CV."""
+        return [entry for entry in self.list_entries(profile_id)
+                if entry.source_cv_id is None or entry.source_cv_id == active_cv_id]
+
     def get_entry(self, profile_id: UUID, entry_id: UUID) -> CandidateWorkEntry | None:
         return self.db.scalar(select(CandidateWorkEntry).where(
             CandidateWorkEntry.candidate_profile_id == profile_id, CandidateWorkEntry.id == entry_id))

@@ -63,6 +63,8 @@ class WorkEntryRead(BaseModel):
     end_month: str | None
     source: str
     source_cv_id: UUID | None = None
+    # False for entries taken from a CV that is not the active CV: kept, but not used for matching.
+    used_for_matching: bool = True
     months: int
     occupation: OccupationRead | None
 

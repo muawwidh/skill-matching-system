@@ -6,8 +6,7 @@ import type {
   TaxonomyLinkCandidate,
   TaxonomyVersion,
   TaxonomyReviewGroup,
-  TaxonomyReviewEvent,
-} from "../types/taxonomy";
+  TaxonomyReviewEvent, TaxonomyReviewSummary } from "../types/taxonomy";
 
 export function listTaxonomyVersions(accessToken: string) {
   return apiRequest<TaxonomyVersion[]>("/taxonomy/versions", { accessToken });
@@ -70,7 +69,11 @@ export function reviewTaxonomyLink(
   });
 }
 
-export type TaxonomyReviewScope = "default" | "live" | "all";
+export type TaxonomyReviewScope = "default" | "live" | "evaluation" | "all";
+
+export function getTaxonomyReviewSummary(accessToken: string) {
+  return apiRequest<TaxonomyReviewSummary>("/taxonomy/reviews/summary", { accessToken });
+}
 
 export function listTaxonomyReviews(accessToken: string, state: string, query: string, offset: number,
                                     scope: TaxonomyReviewScope = "default") {

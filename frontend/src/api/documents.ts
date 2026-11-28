@@ -48,6 +48,11 @@ export function deleteCv(accessToken: string, cvId: string, removeWorkEntries: b
   return apiRequest<void>(`/cvs/${cvId}?remove_work_entries=${removeWorkEntries}`, { method: "DELETE", accessToken });
 }
 
+/** Use this CV for matching; the profile is re-embedded on the server. */
+export function activateCv(accessToken: string, cvId: string) {
+  return apiRequest<CvDocument>(`/cvs/${cvId}/active`, { method: "PUT", accessToken });
+}
+
 export function getMatchingProfile(accessToken: string) {
   return apiRequest<MatchingProfile>("/candidates/me/matching-profile", { accessToken });
 }

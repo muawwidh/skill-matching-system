@@ -7,7 +7,8 @@ from app.core.config import settings
 from app.db.session import SessionLocal
 from app.job_sources.greenhouse import GreenhouseAdapter
 from app.job_sources.http import HttpJsonClient
-from app.job_sources.evaluation import mark_evaluation_jobs, evaluation_job_ids
+from app.job_sources.evaluation import (
+    evaluation_job_ids, evaluation_user_ids, mark_evaluation_jobs, mark_evaluation_profiles)
 from app.retrieval.auto_reindex import DISABLED_KEY
 
 
@@ -17,6 +18,10 @@ def main(argv: list[str] | None = None) -> int:
     mark = commands.add_parser("mark-evaluation-jobs", help="Tag the mapped evaluation jobs as source=evaluation.")
     mark.add_argument("--mapping", type=Path, required=True, help="Evaluation-to-database mapping JSON.")
     mark.add_argument("--dry-run", action="store_true")
+    mark_profiles = commands.add_parser(
+        "mark-evaluation-profiles", help="Tag the mapped evaluation profiles (their link suggestions become read-only).")
+    mark_profiles.add_argument("--mapping", type=Path, required=True, help="database-mapping JSON (candidates).")
+    mark_profiles.add_argument("--dry-run", action="store_true")
     verify = commands.add_parser("verify-sources", help="Call each configured Greenhouse board and report job counts.")
     verify.add_argument("--boards", help="Comma-separated tokens to check instead of GREENHOUSE_BOARDS.")
     commands.add_parser("import-live-jobs", help="Fetch, filter, dedupe and process live jobs; archive stale ones.")
@@ -70,6 +75,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "mark-evaluation-jobs":
         with SessionLocal(info={DISABLED_KEY: True}) as db:
             result = mark_evaluation_jobs(db, evaluation_job_ids(args.mapping))
+            if args.dry_run:
+                db.rollback()
+            else:
+                db.commit()
+        print(json.dumps({**result, "dry_run": args.dry_run}, sort_keys=True))
+    if args.command == "mark-evaluation-profiles":
+        with SessionLocal(info={DISABLED_KEY: True}) as db:
+            result = mark_evaluation_profiles(db, evaluation_user_ids(args.mapping))
             if args.dry_run:
                 db.rollback()
             else:

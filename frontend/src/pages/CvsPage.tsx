@@ -4,6 +4,7 @@ import { DragEvent, FormEvent, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { addManualSkill, deleteCv, getMatchingProfile, listCvs, pasteCv, removeManualSkill, uploadCv } from "../api/documents";
+import { ACTIVE_CV_TIP, useActivateCv } from "../components/ActiveCv";
 import { listWorkEntries } from "../api/experience";
 import { CandidateTaxonomyLinks } from "../components/CandidateTaxonomyLinks";
 import { DeleteAccountPanel } from "../components/DeleteAccountPanel";
@@ -46,11 +47,11 @@ function MatchingSummary({ accessToken, summary, entries }: { accessToken: strin
         {data ? (
           <ul className="flex flex-wrap items-center gap-2 text-sm text-ink">
             <li className="eyebrow mr-1 flex items-center gap-1">
-              Matched on
-              <Tip label="About the matching profile" align="right">Jobs are matched against the skills you confirmed in these CVs and the skills you added yourself.</Tip>
+              Matching with
+              <Tip label="About the matching profile" align="right">{ACTIVE_CV_TIP}</Tip>
             </li>
-            {data.cvs.map((cv) => (
-              <li key={cv.id} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1">
+            {data.cvs.filter((cv) => cv.is_active).map((cv) => (
+              <li key={cv.id} className="inline-flex items-center gap-1.5 rounded-full border border-ink px-3 py-1 font-medium">
                 <FileText size={14} aria-hidden="true" /> {cv.original_filename}
               </li>
             ))}
@@ -268,9 +269,11 @@ function AddCv({ accessToken, onDone }: { accessToken: string; onDone: () => voi
   );
 }
 
-function CvRow({ cv, accessToken, isCandidate, skillCount, entryCount, onDeleted }: {
+function CvRow({ cv, accessToken, isCandidate, skillCount, entryCount, onDeleted, canSwitch }: {
   cv: CvDocument; accessToken: string; isCandidate: boolean; skillCount: number; entryCount: number; onDeleted: () => void;
+  canSwitch: boolean;
 }) {
+  const activate = useActivateCv(accessToken);
   const [confirm, setConfirm] = useState(false);
   const [removeEntries, setRemoveEntries] = useState(true);
   const [details, setDetails] = useState(false);
@@ -283,14 +286,25 @@ function CvRow({ cv, accessToken, isCandidate, skillCount, entryCount, onDeleted
       <div className="flex items-start gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-mist text-ink"><FileText size={18} aria-hidden="true" /></span>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-medium text-ink">{cv.original_filename}</p>
+          <p className="flex items-center gap-2">
+            <span className="truncate font-medium text-ink">{cv.original_filename}</span>
+            {isCandidate && cv.is_active ? <span className="shrink-0 rounded-full bg-have-bg px-2 py-0.5 text-[11px] font-semibold text-have-text">Active</span> : null}
+          </p>
           <p className="text-xs text-muted">
             {cv.status} · {skillCount} skill{skillCount === 1 ? "" : "s"}
             {isCandidate ? ` · ${entryCount} work entr${entryCount === 1 ? "y" : "ies"}` : ""}
           </p>
-          <button aria-expanded={details} className="mt-1 text-xs link" onClick={() => setDetails((value) => !value)} type="button">
-            {details ? "Hide" : "Sections and text"}
-          </button>
+          <span className="mt-1 flex flex-wrap items-center gap-3">
+            {isCandidate && canSwitch && !cv.is_active ? (
+              <button className="btn-secondary px-2.5 py-1 text-xs" disabled={activate.isPending} onClick={() => activate.mutate(cv.id)} type="button">
+                {activate.isPending ? "Switching…" : "Use for matching"}
+              </button>
+            ) : null}
+            <button aria-expanded={details} className="text-xs link" onClick={() => setDetails((value) => !value)} type="button">
+              {details ? "Hide" : "Sections and text"}
+            </button>
+          </span>
+          <ErrorText error={activate.error} />
         </div>
         <button aria-label={`Delete ${cv.original_filename}`} className="btn-danger h-9 w-9 p-0" disabled={remove.isPending}
           onClick={() => { setRemoveEntries(true); setConfirm(true); }} type="button">
@@ -302,8 +316,8 @@ function CvRow({ cv, accessToken, isCandidate, skillCount, entryCount, onDeleted
           <p id={`delete-${cv.id}-title`} className="font-semibold">Delete {cv.original_filename}?</p>
           <p className="mt-1">
             This permanently removes the CV text and its sections, the skills extracted from this CV together with
-            your reviews of them, and their taxonomy links. Skills you added by hand stay in your profile. Job matching
-            is then rebuilt from your remaining CVs and manual skills.
+            your reviews of them, and their taxonomy links. Skills you added by hand stay in your profile.
+            {cv.is_active ? " Your most recent remaining CV is then used for matching." : ""}
           </p>
           {isCandidate && entryCount > 0 ? (
             <label className="mt-2 flex items-center gap-2">
@@ -344,6 +358,7 @@ export function CvsPage() {
   const skillData = useSkillSummary(token, Boolean(accessToken) && isCandidate);
   const cvQuery = useQuery({ queryKey: ["cvs"], queryFn: () => listCvs(token), enabled: Boolean(accessToken) });
   const entries = useQuery({ queryKey: ["work-entries"], queryFn: () => listWorkEntries(token), enabled: Boolean(accessToken) && isCandidate });
+  const profileCvs = useQuery({ queryKey: ["matching-profile"], queryFn: () => getMatchingProfile(token), enabled: Boolean(accessToken) && isCandidate });
 
   function refresh() {
     for (const key of [["cvs"], ["cv"], ["matching-profile"], ["recommendations"], ["work-entries"], ["manual-skills"], ["languages"]]) {
@@ -354,7 +369,7 @@ export function CvsPage() {
   if (!accessToken) return null;
   const cvs = cvQuery.data ?? [];
   const cvNames = Object.fromEntries(cvs.map((cv) => [cv.id, cv.original_filename]));
-  const skillsFrom = (cvId: string) => (skillData.summary?.skills ?? []).filter((skill) => skill.kind !== "review" && skill.cvIds.includes(cvId)).length;
+  const skillsFrom = (cvId: string) => profileCvs.data?.cvs.find((cv) => cv.id === cvId)?.skills.approved ?? 0;
   const entriesFrom = (cvId: string) => (entries.data ?? []).filter((entry) => entry.source_cv_id === cvId).length;
 
   return (
@@ -389,8 +404,8 @@ export function CvsPage() {
             {cvs.length ? (
               <ul className="mt-4 divide-y divide-line border-t border-line">
                 {cvs.map((cv) => (
-                  <CvRow key={cv.id} accessToken={token} cv={cv} entryCount={entriesFrom(cv.id)} isCandidate={isCandidate}
-                    onDeleted={refresh} skillCount={skillsFrom(cv.id)} />
+                  <CvRow key={cv.id} accessToken={token} canSwitch={cvs.length > 1} cv={cv} entryCount={entriesFrom(cv.id)}
+                    isCandidate={isCandidate} onDeleted={refresh} skillCount={skillsFrom(cv.id)} />
                 ))}
               </ul>
             ) : null}

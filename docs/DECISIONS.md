@@ -709,6 +709,8 @@ linked skills could be missing.
 
 ## D041 - A Candidate Profile Combines All Of Its CVs
 
+**Superseded by D063 (2026-11-28):** matching now uses one active CV.
+
 This records the current behaviour; nothing was changed. A candidate profile
 can hold several CVs. Its skills are the union of:
 - extraction skills from all of its CVs, whatever their processing status;
@@ -1314,3 +1316,60 @@ Decided by the project owner on 2026-11-24.
   review decisions.
 - **Fairness.** A language is a job requirement the candidate states, not a
   proxy for nationality; it is shown, not scored.
+
+## D063 - Matching Uses One Active CV (Supersedes D041)
+
+Decided by the project owner on 2026-11-28. D041 noted that per-CV profiles
+would need a choice of active CV; that choice now exists.
+
+- **Stored on the profile.** `candidate_profiles.active_cv_id` (migration
+  0015, nullable, `ON DELETE SET NULL`). The migration backfills each
+  profile's most recently uploaded CV. If no CV is stored, the most recently
+  uploaded CV is used (`DocumentRepository.active_cv_id`).
+- **Lifecycle.** A new upload or paste becomes active. Deleting the active CV
+  activates the newest remaining CV, or none. The candidate switches with
+  `PUT /cvs/{id}/active` ("Use for matching" on My profile, "Matching with"
+  on Matches).
+- **Matching profile.** It uses the active CV's skills and languages
+  (confirmed only, as before) plus every skill row without a CV: skills and
+  languages added by hand, and older rows whose term no longer exists. Work
+  entries count if they were typed in (no source CV) or taken from the active
+  CV. Entries from other CVs are kept but not used, and are marked so on My
+  profile. The same scope feeds the profile embedding, the skill coverage,
+  the language comparison and relevant experience.
+- **Re-embedding.** Switching marks the embedding stale and re-embeds it after
+  the commit (auto re-index), like any other profile change. Choosing the CV
+  that is already active changes nothing.
+- **Evaluation unchanged.** The 8 evaluation profiles have one CV each, so
+  their active CV equals the former union. The offline evaluation stays
+  byte-identical.
+
+Reason: a candidate with CVs for different directions (for example data
+analyst and backend developer) gets matches for one direction at a time,
+instead of a blend of both.
+
+## D064 - Taxonomy Review Queue: Summary First, Evaluation Suggestions Frozen
+
+Decided by the project owner on 2026-11-28.
+
+- **Summary first (read-only).** `GET /taxonomy/reviews/summary` counts the
+  pending suggestions (terms without a selection, as in the queue):
+  - by source: candidate CVs, manual jobs, live jobs, evaluation jobs and
+    evaluation profiles;
+  - by match type x confidence band (0.95+, 0.90-0.95, 0.80-0.90, 0.70-0.80,
+    <0.70, lower bound inclusive).
+
+  It also gives the approval rate per band from past human decisions: the
+  latest staff or candidate review event per suggestion, by the confidence
+  the suggestion had before that decision. Automatic approvals are not
+  decisions and are not counted.
+- **Evaluation suggestions are frozen.** The link suggestions of the 30
+  evaluation jobs (`jobs.source = evaluation`) and the 8 evaluation profiles
+  (`candidate_profiles.source = evaluation`, set by `mark-evaluation-profiles`
+  from the mapping's candidate user IDs) are read-only in the API and the UI.
+  Approve, reject and re-link return 403 "Frozen for evaluation". This keeps
+  the evaluation inputs fixed (D032, D052, D056).
+- **Queue scopes.** Default: the actionable items (candidate CVs, manual
+  jobs). `live`: live jobs (kept behind a filter, as before). `evaluation`:
+  frozen items, view only. `all`: everything. Nothing is deleted.
+- The source tag is not part of any embedding input or matching rule.
