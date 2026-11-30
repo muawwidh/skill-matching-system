@@ -240,6 +240,11 @@ class ListVocabulary:
         return hit
 
 
+def is_contact_line(line: str) -> bool:
+    """A line with contact details (e-mail, phone, address, links)."""
+    return bool(_CONTACT.search(line))
+
+
 def names_a_language(text: str) -> bool:
     """A language name in the item (handled by the language rule, not as a list item)."""
     return bool(_LANGUAGE.search(text))

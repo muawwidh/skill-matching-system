@@ -8,7 +8,6 @@ from app.db.models import CvDocument, User
 from app.repositories.document_repository import DocumentRepository
 from app.schemas.documents import CvPasteRequest
 from app.services.document_parser_service import DocumentParserService
-from app.nlp.skill_extractor import SkillExtractor
 from app.services.section_detection_service import SectionDetectionService
 from app.services.text_cleaning_service import TextCleaningService
 from app.services.taxonomy_service import TaxonomyService
@@ -21,7 +20,10 @@ class CvService:
         self.parser = DocumentParserService()
         self.cleaner = TextCleaningService()
         self.section_detector = SectionDetectionService()
-        self.skill_extractor = SkillExtractor()
+        from app.services.cv_reextraction import build_cv_extractor
+
+        # CV_EXTRACTION_VERSION (default v4.1, D065): the v2 rules plus the job vocabulary and CV guards.
+        self.skill_extractor = build_cv_extractor(db)
 
     async def upload_cv(self, user: User, file: UploadFile, consent_to_process: bool) -> CvDocument:
         if not consent_to_process:

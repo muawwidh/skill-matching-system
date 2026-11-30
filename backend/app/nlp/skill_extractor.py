@@ -7,7 +7,8 @@ import re
 from app.taxonomy.normalization import normalize_taxonomy_text
 
 
-# CV extraction stays on v2. Job extraction v3 adds heading-based
+# CV extraction v2 is the base; CV v4.1 (D065) adds the job v4.1 vocabulary on top of it.
+# Job extraction v3 adds heading-based
 # requirement types, experience ranges and the optional ESCO label vocabulary;
 # v4 (chosen with JOB_EXTRACTION_VERSION) adds the rules in `job_rules_v4`.
 EXTRACTION_CONTRACT_VERSION = "v2"
@@ -16,6 +17,36 @@ JOB_EXTRACTION_V4 = "v4"
 # v4.1 = the v4 rules, but a list item is kept only if the list vocabulary knows it.
 JOB_EXTRACTION_V41 = "v4.1"
 JOB_EXTRACTION_VERSIONS = (JOB_EXTRACTION_CONTRACT_VERSION, JOB_EXTRACTION_V4, JOB_EXTRACTION_V41)
+# CV v4.1: the v2 rules unchanged, plus ESCO label matches and vocabulary-gated list items
+# (method tag "@cv-v4.1"), never in education sections or on degree lines.
+CV_EXTRACTION_V41 = "cv-v4.1"
+CV_EXTRACTION_VERSIONS = (EXTRACTION_CONTRACT_VERSION, CV_EXTRACTION_V41)
+CV_NO_VOCABULARY_SECTIONS = frozenset({"education"})
+CV_LIST_SECTIONS = frozenset({"skills", "projects", "work_experience", "summary", "certifications", "full_text"})
+# Guard a: in prose sections an ESCO *skill* match that is a generic verb phrase is dropped: written
+# in lower case, a verb (not an -ing form) followed only by generic objects ("analyze issues",
+# "solve problems"). Specific skills ("manage budgets"), ESCO knowledge labels, one-word labels,
+# list items, dictionary and tool hits stay.
+# A CV without headings is one "full_text" block of prose, so the guard applies there too.
+CV_PROSE_SECTIONS = frozenset({"work_experience", "summary", "projects", "full_text"})
+GENERIC_OBJECTS = frozenset({
+    "issue", "issues", "problem", "problems", "system", "systems", "task", "tasks", "information", "data",
+    "result", "results", "output", "outputs", "work", "activities", "activity", "operations", "processes",
+    "process", "requirements", "needs", "solutions", "documents", "documentation", "situations", "procedures",
+    "instructions", "things", "matters", "questions", "requests"})
+GUARD_PROSE_VERB_PHRASE = "prose_verb_phrase"
+# Guard b: a one-word ESCO match followed by a title-case word continuing the phrase ("Database Management"),
+# only for common-noun labels (ESCO spells them in lower case); names and acronyms ESCO writes with
+# capitals ("ETL Fundamentals", "Android Development", "Cisco") are kept.
+GUARD_TITLE_CASE_CONTINUATION = "title_case_continuation"
+# Precision guard: nothing whose evidence fragment holds contact details (e-mail, phone, address,
+# links), as in the job list rule; such evidence would also copy contact data into the skill.
+GUARD_CONTACT_LINE = "contact_line"
+_TITLE_CASE_NEXT = re.compile(r"[ \t]+[A-Z][a-z]+\b")
+_DEGREE_LINE = re.compile(
+    r"\b(?:bachelor|master|msc|bsc|m\.sc|b\.sc|beng|meng|b\.eng|m\.eng|mba|phd|doctorate|diploma|degree|"
+    r"university|universit[yä]t|college|faculty|school|gymnasium|graduated|major|minor|coursework|thesis)\b",
+    re.I)
 
 _EXPERIENCE_V2 = r"\b\d+\+?\s+(?:years?|yrs?)\s+(?:of\s+)?experience\b"
 # v3: ranges ("3-5", "1 to 3", "0–2"), "3+ years", and up to three words before "experience".
@@ -163,6 +194,12 @@ class EscoVocabulary:
         return found
 
 
+def _generic_verb_phrase(raw_text: str) -> bool:
+    words = raw_text.split()
+    return (len(words) >= 2 and words[0].islower() and not words[0].endswith("ing")
+            and all(word.casefold() in GENERIC_OBJECTS for word in words[1:]))
+
+
 class SkillExtractor:
     def __init__(
         self,
@@ -170,10 +207,16 @@ class SkillExtractor:
         esco_vocabulary: EscoVocabulary | None = None,
         job_version: str = JOB_EXTRACTION_CONTRACT_VERSION,
         list_vocabulary=None,
+        cv_version: str = EXTRACTION_CONTRACT_VERSION,
     ) -> None:
         if job_version not in JOB_EXTRACTION_VERSIONS:
             raise ValueError(f"Unknown job extraction version {job_version!r}.")
+        if cv_version not in CV_EXTRACTION_VERSIONS:
+            raise ValueError(f"Unknown CV extraction version {cv_version!r}.")
         self.job_version = job_version
+        self.cv_version = cv_version
+        # CV v4.1 items removed by the guards a/b, as (term, guard): for reports only.
+        self.cv_guard_removed: list[tuple[ExtractedTerm, str]] = []
         dictionary_path = Path(__file__).resolve().with_name("skill_dictionary.json")
         self.dictionary = dictionary or SkillDictionary.from_json(dictionary_path)
         self.esco_vocabulary = esco_vocabulary
@@ -224,6 +267,9 @@ class SkillExtractor:
                 section_terms = self._apply_v4_rules(section, section_offset, requirement_type, section_terms)
             elif document_kind != "job":
                 section_terms.extend(self._cv_language_terms(section, section_offset, requirement_type))
+                if self.cv_version == CV_EXTRACTION_V41:
+                    section_terms.extend(self._cv_v41_terms(section, section_offset, requirement_type,
+                                                            dictionary_terms, section_terms))
             terms.extend(section_terms)
         return self._deduplicate(terms)
 
@@ -261,6 +307,67 @@ class SkillExtractor:
         return [self._v4_term(section.content, span, "language", "language_rule", 0.85, section.section_type,
                               section_offset, requirement_type)
                 for span in rules.language_terms(section.content, cv=True)]
+
+    def _cv_v41_terms(self, section, section_offset: int, requirement_type: str,
+                      dictionary_terms: list[ExtractedTerm], taken_terms: list[ExtractedTerm]) -> list[ExtractedTerm]:
+        """CV v4.1 additions: ESCO label matches and list items the list vocabulary knows.
+
+        Nothing in education sections or on degree lines (degree names are not skills, D042);
+        the job precision guards (stoplist, equal-opportunity/benefits sentences) apply.
+        """
+        from app.nlp import job_rules_v4 as rules
+
+        text, kind = section.content, section.section_type
+        if kind in CV_NO_VOCABULARY_SECTIONS:
+            return []
+        added: list[ExtractedTerm] = []
+        if self.esco_vocabulary is not None:
+            added.extend(self._extract_esco_terms(text, kind, section_offset, requirement_type, dictionary_terms,
+                                                  CV_EXTRACTION_V41))
+        if kind in CV_LIST_SECTIONS:
+            taken = [(t.start_char - section_offset, t.end_char - section_offset) for t in [*taken_terms, *added]]
+            for span in rules.list_items(text):
+                if any(span.start < end and start < span.end for start, end in taken):
+                    continue
+                if rules.names_a_language(span.text):
+                    continue
+                hit = self.list_vocabulary.match(span.text)
+                if hit is None:
+                    continue
+                added.append(self._v4_term(text, span, hit.term_type, "list_item", 0.7, kind, section_offset,
+                                           requirement_type, CV_EXTRACTION_V41))
+        kept = []
+        for term in added:
+            start, end = term.start_char - section_offset, term.end_char - section_offset
+            line_start = text.rfind("\n", 0, start) + 1
+            line_end = text.find("\n", end)
+            line = text[line_start:line_end if line_end != -1 else len(text)]
+            if _DEGREE_LINE.search(line):
+                continue
+            if rules.is_contact_line(term.evidence_sentence):
+                self.cv_guard_removed.append((term, GUARD_CONTACT_LINE))
+                continue
+            if rules.is_stoplisted(term.normalized_text) or rules.in_eeo_or_benefits_sentence(text, start, end):
+                continue
+            guard = self._cv_guard(term, text, start, end, kind)
+            if guard:
+                self.cv_guard_removed.append((term, guard))
+                continue
+            kept.append(term)
+        return kept
+
+    def _cv_guard(self, term: ExtractedTerm, text: str, start: int, end: int, section_type: str) -> str | None:
+        """Guards a and b for CV v4.1 ESCO matches; other methods are never removed here."""
+        if not term.extraction_method.startswith("esco_vocabulary@"):
+            return None
+        one_word = " " not in term.normalized_text
+        if section_type in CV_PROSE_SECTIONS and term.term_type == "skill" and _generic_verb_phrase(term.raw_text):
+            return GUARD_PROSE_VERB_PHRASE
+        if one_word and _TITLE_CASE_NEXT.match(text, end) and term.raw_text[:1].isupper():
+            entry = self.esco_vocabulary.entries.get(term.normalized_text) if self.esco_vocabulary else None
+            if entry is not None and not entry.cased_forms:
+                return GUARD_TITLE_CASE_CONTINUATION
+        return None
 
     def _apply_v4_rules(self, section, section_offset: int, requirement_type: str,
                         terms: list[ExtractedTerm]) -> list[ExtractedTerm]:

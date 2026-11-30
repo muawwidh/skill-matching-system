@@ -667,6 +667,19 @@ Taxonomy review queue (2026-11-28, D064):
 - Tests: `tests/test_review_queue_summary.py`; `test_review_queue_scope.py`
   updated (default no longer lists evaluation terms).
 
+CV extraction v4.1 (2026-11-30, D065, supersedes D042):
+- `CV_EXTRACTION_VERSION` (default `v4.1`): v2 rules unchanged plus ESCO
+  label matches and vocabulary-gated list items (`@cv-v4.1`); nothing from
+  education sections or degree lines; CV-only guards a (generic verb phrases
+  in prose), b (title-case continuation of lower-case one-word labels) and
+  contact details. New uploads and reprocessing use it.
+- Existing CVs: `python -m app.services.cv_reextraction plan|apply`; applied
+  live after snapshot `skillgap-snapshots/skillgap-pre-cv-extraction-v41-20261130T124436Z.dump`
+  (+ sha256): 90 pending items on 10 profiles, 9 profiles re-embedded,
+  evaluation profiles skipped and unchanged; isolation check byte-identical
+  (`evaluation/local/cv-extraction-v41-isolation-check-20261130/`).
+- Tests: `tests/test_cv_extraction_v41.py`.
+
 ## Stage 3 — Open Items
 
 Agreed follow-ups, not started (feature freeze since 2026-11-21; each needs

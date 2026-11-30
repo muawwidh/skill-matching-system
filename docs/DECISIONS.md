@@ -747,6 +747,9 @@ candidate-facing flow does not have.
 
 ## D042 - CV Extraction Does Not Get The ESCO Vocabulary (Known Asymmetry)
 
+**Superseded by D065 (2026-11-30):** CVs now get the job v4.1 vocabulary,
+with CV-only guards; new items are added as pending only.
+
 Job extraction v3 (D038) adds the O7-filtered ESCO vocabulary and experience
 ranges. CV extraction stays on contract v2: the 25-entry curated dictionary
 plus regex rules. **This asymmetry is a known limitation.** A job can list an
@@ -1373,3 +1376,73 @@ Decided by the project owner on 2026-11-28.
   jobs). `live`: live jobs (kept behind a filter, as before). `evaluation`:
   frozen items, view only. `all`: everything. Nothing is deleted.
 - The source tag is not part of any embedding input or matching rule.
+
+## D065 - CV Extraction v4.1: The Job Vocabulary With CV Guards (Supersedes D042)
+
+Decided by the project owner on 2026-11-30, as an approved exception to the
+feature freeze. Job extraction v4.1 (D061) stays frozen and unchanged.
+
+**Rules.** CV extraction keeps every v2 rule unchanged (same items, methods and
+offsets) and adds, tagged `@cv-v4.1`:
+- ESCO skill/knowledge label matches, with the job rule for one-word labels
+  (only from the ESCO digital collection; capitalised labels only in one of
+  their published spellings);
+- list items that equal a curated dictionary entry, an ESCO label or an O*NET
+  Technology Skills tool name (the v4.1 list vocabulary), in skills,
+  experience, summary, projects, certifications and full-text sections;
+- the job precision guards: stop-list, equal-opportunity/benefits sentences.
+
+Nothing is taken from education sections or from any line with degree words
+(bachelor, MSc, university, college, degree, thesis, ...), because degree
+names are qualifications, not skills (the D042 false positives).
+`CV_EXTRACTION_VERSION` (default `v4.1`; `v2` restores the old rules) applies
+to new uploads and reprocessing.
+
+**CV-only guards** (ESCO matches only; list items, dictionary and tool hits are
+never removed by them):
+- **a. Generic verb phrases in prose** (work experience, summary, projects,
+  and CVs without headings): an ESCO skill match written in lower case, a verb
+  that is not an -ing form, followed only by generic objects (issues,
+  problems, system, tasks, data, outputs, ...), e.g. "analyze issues". First
+  defined as every multi-word ESCO skill label in prose; that also removed real
+  skills ("Google Sheets", "MS Excel", "active listening", "task management",
+  "preparing financial statements"), so it was narrowed. Specific phrases such
+  as "manage budgets" are kept. Then extended to CVs without headings, which
+  are one block of prose.
+- **b. Title-case continuation:** a one-word ESCO match followed by a
+  title-case word that continues the phrase ("Database Management"). First
+  applied to every one-word label; that removed real skills ("ETL
+  Fundamentals" x3, "Android Development"), so it now applies only to labels
+  ESCO writes in lower case (common nouns), not to names and acronyms.
+- **Contact details:** an item whose evidence fragment holds an e-mail, phone,
+  address or link is dropped (the job list rule's check). Without it, "email"
+  was extracted from a contact line and the person's address would have been
+  copied into the skill's evidence.
+
+**Existing CVs: additive, pending only.** `python -m app.services.cv_reextraction
+plan` (read-only) / `apply`. A new item is added only if the profile has no
+skill of that name in any state (including rejected and hand-added ones), one
+per name; existing items and decisions are never changed. New items are
+pending (not used for matching until the candidate confirms them) and are
+linked by the existing linker. The 8 evaluation profiles are skipped.
+
+**Evidence (live database, 2026-11-30).**
+- Dry runs on the 12 CVs of 10 non-evaluation profiles. Random samples of
+  20 new items: seed 20261130, before the guards: 15 good, 1 unclear, 4 noise;
+  seed 20261201, with guards a/b as first narrowed: 13 good, 1 unclear, 6 noise.
+- Final rules: 90 new items. Removed by the guards: "analyze issues" x5,
+  "troubleshoot system" x2 (guard a), "database" x1 (guard b), "email" x1
+  (contact).
+- Applied after a database snapshot: 90 pending items on 10 profiles; the 9
+  of them with an embedding were re-embedded (the tenth has no confirmed
+  skills). Evaluation profiles and all job terms unchanged (fingerprints);
+  offline isolation check byte-identical.
+- Job freeze check: 7,317 terms extracted in memory with v4.1 are
+  byte-identical to the last commit across 1,007 jobs (977 live, 30
+  evaluation); live jobs have zero differences against their stored items. The
+  evaluation jobs keep their stored v2/v3 items by design (D056); their
+  difference to v4.1 pre-dates this change.
+
+**Known limitation.** Course and project titles are still extracted ("Ask
+Questions to Make Data-Driven Decisions", "Team & Task Management System");
+they are left for the candidate to reject.

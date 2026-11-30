@@ -34,6 +34,9 @@ skill area (skills without an ESCO link are under "Other"):
   **+ Add a skill**; remove an added skill with the × on it.
 - **To review** (outlined): found in your CV but not yet confirmed. Select
   **Review**, then confirm, reject or correct each one and save.
+  Skills are found by name from a skill dictionary, ESCO skill labels and
+  O*NET tool names; degree names in your education are not taken as skills.
+  Some suggestions can be course or project titles: reject those.
 
 Only confirmed skills and skills you added are used. Under **Review skills and
 ESCO links** you can also see which ESCO concept each skill is linked to and
