@@ -411,7 +411,8 @@ rules, this is an acceptance count, not an independent precision measure.
 ## 8. Explanation quality
 
 A small study of whether the skill explanations shown on job cards are
-correct. Prepared, not yet run.
+correct. Prepared, not yet run. Explanation quality is assessed by the system
+author; there is no independent user study (future work).
 
 ### Protocol
 
