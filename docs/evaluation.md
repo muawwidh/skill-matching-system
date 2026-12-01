@@ -398,6 +398,16 @@ Limitations: one rater, who also developed the rules and knew which version
 was being labelled; 20 different jobs per sample; English only. In the v4.1
 labels, 15 skills were marked incorrect but 14 false positives were logged.
 
+### Author review of CV suggestions (CV extraction v4.1)
+
+Reviewed by the system author; no independent reviewers. CV extraction v4.1
+(D065) added 90 pending items to existing CVs on 2026-11-30. By 2026-12-01,
+33 were accepted, 2 rejected, 44 were still pending on accounts that had not
+been reviewed, and 11 were removed when their CV was deleted. Of the 35
+reviewed items, 33 were accepted (0.94, 95% Wilson interval 0.81–0.98). No
+skills were added by hand in that period. Because the reviewer also wrote the
+rules, this is an acceptance count, not an independent precision measure.
+
 ## 8. Explanation quality
 
 A small study of whether the skill explanations shown on job cards are

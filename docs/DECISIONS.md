@@ -1447,8 +1447,9 @@ linked by the existing linker. The 8 evaluation profiles are skipped.
 Questions to Make Data-Driven Decisions", "Team & Task Management System");
 they are left for the candidate to reject.
 
-**Real-user acceptance (live database, 2026-12-01).** Review decisions on the
-90 items added on 2026-11-30:
+**Author review of CV suggestions (live database, 2026-12-01).** Reviewed by
+the system author; no independent reviewers. Review decisions on the 90 items
+added on 2026-11-30:
 
 | Account | Added | Accepted | Rejected | Pending | Removed with the CV |
 |---|---|---|---|---|---|
