@@ -678,6 +678,10 @@ CV extraction v4.1 (2026-11-30, D065, supersedes D042):
   (+ sha256): 90 pending items on 10 profiles, 9 profiles re-embedded,
   evaluation profiles skipped and unchanged; isolation check byte-identical
   (`evaluation/local/cv-extraction-v41-isolation-check-20261130/`).
+- Real-user acceptance (2026-12-01, D065): of the 90 items, 24 accepted,
+  2 rejected, 53 pending, 11 removed with a deleted CV; no skills added by
+  hand since 2026-11-30. Explanation study re-exported to
+  `evaluation/local/explanation-study-2026-12-01/` (old export deleted).
 - Tests: `tests/test_cv_extraction_v41.py`.
 
 ## Stage 3 — Open Items

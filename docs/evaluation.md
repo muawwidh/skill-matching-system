@@ -31,7 +31,7 @@ should be read as hiring accuracy.
 
 Two measurements: the blind run on the frozen benchmark, and the current
 system, in which every skill on the 30 jobs has been reviewed and the jobs were
-re-extracted with the current job extraction (candidate profiles unchanged).
+re-extracted once with the job extraction of that time (candidate profiles unchanged).
 
 | Metric (grade 2, 7 queries) | Blind frozen run | Current system |
 | --- | --- | --- |
@@ -143,7 +143,10 @@ Read-only checks on the development data:
 The offline evaluation must not change when the application changes around
 it. After each change that could affect it, `compare-matching` (variants A–D)
 and `evaluate` were re-run on the same frozen inputs and compared
-byte-for-byte with the stored outputs. All were identical:
+byte-for-byte with the stored outputs. The 30 evaluation jobs
+keep their original v2/v3 extraction and the 8 evaluation profiles their
+reviewed skills, for reproducibility: later extraction versions (job v4.1, CV
+v4.1) are never applied to them. All were identical:
 
 | Checked after | Result |
 | --- | --- |
@@ -153,6 +156,7 @@ byte-for-byte with the stored outputs. All were identical:
 | Linking work entries to their source CV | identical |
 | Frontend redesign with read-only dashboard endpoints | identical |
 | Code clean-up and dedicated endpoints for hand-added skills | identical |
+| CV extraction v4.1 on existing CVs (D065) | identical |
 
 ## 7. Skill extraction on live jobs
 

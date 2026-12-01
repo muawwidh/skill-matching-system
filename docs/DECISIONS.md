@@ -1446,3 +1446,25 @@ linked by the existing linker. The 8 evaluation profiles are skipped.
 **Known limitation.** Course and project titles are still extracted ("Ask
 Questions to Make Data-Driven Decisions", "Team & Task Management System");
 they are left for the candidate to reject.
+
+**Real-user acceptance (live database, 2026-12-01).** Review decisions on the
+90 items added on 2026-11-30:
+
+| Account | Added | Accepted | Rejected | Pending | Removed with the CV |
+|---|---|---|---|---|---|
+| test | 11 | 10 | 1 | 0 | 0 |
+| test1 | 9 | 0 | 0 | 9 | 0 |
+| test2 | 11 | 0 | 0 | 0 | 11 |
+| test3 | 6 | 6 | 0 | 0 | 0 |
+| test4 | 9 | 8 | 1 | 0 | 0 |
+| 5 other accounts | 44 | 0 | 0 | 44 | 0 |
+| **Total** | **90** | **24** | **2** | **53** | **11** |
+
+- Of the 26 items that were reviewed, 24 were accepted (92%, 95% Wilson
+  interval 0.76-0.98). The two rejected items were both ESCO matches in CVs
+  without headings ("task management", "project management").
+- test2 deleted that CV and uploaded a new one, which was extracted with v4.1
+  at upload. Its 14 v4.1 items were all accepted. They are not part of the 90.
+- test1 has not reviewed its new items yet.
+- No skills were added by hand on any account since 2026-11-30. The only
+  hand-added skills on the test accounts pre-date the change.
